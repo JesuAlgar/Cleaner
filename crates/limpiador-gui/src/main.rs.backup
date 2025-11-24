@@ -1,0 +1,1132 @@
+/*!
+# Limpiador GUI
+
+Portal gráfico multiplataforma construido con Tauri que orquesta los motores
+de indexación, duplicados, similitudes y limpieza de Limpiador.
+*/
+
+#![cfg_attr(
+    all(not(debug_assertions), target_os = "windows"),
+    windows_subsystem = "windows"
+)]
+
+use std::{
+    collections::{HashMap, HashSet},
+    fs,
+    path::{Path, PathBuf},
+    time::Instant,
+};
+
+use bytesize::ByteSize;
+use chrono::{DateTime, NaiveDateTime, Utc};
+use serde::{Deserialize, Serialize};
+use tauri::{Manager, State};
+use tokio::sync::RwLock;
+use tracing::{error, warn};
+
+use limpiador_core::{Error as CoreError, FileEntry, FileSize, Result as CoreResult, types::DuplicateGroup};
+use limpiador_dedup::exact::{DuplicateFinderConfig, ExactDuplicateFinder};
+use limpiador_dedup::DuplicateFinder;
+use limpiador_indexer::Scanner;
+use limpiador_similar::{
+    DocumentSimilarityFinder, ImageSimilarityFinder, SimilarityFinder,
+};
+use limpiador_cleaner::{
+    Cleaner, CleanCategory, CleanOptions, CleanReport, CleanStats, CleanableFile, CleanerEngine,
+};
+use limpiador_rules::{RuleEngine, RuleExecutionReport, RuleExecutionResult};
+use limpiador_security::{QuarantineEntry, QuarantineManager};
+use uuid::Uuid;
+
+#[derive(Debug, Clone)]
+struct ScanSnapshot {
+    root: PathBuf,
+    files: Vec<FileEntry>,
+    total_size: u64,
+    scanned_at: DateTime<Utc>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct GuiSettings {
+    duplicate_min_size_mb: u64,
+    auto_quarantine: bool,
+    verify_before_restore: bool,
+    quarantine_dir: PathBuf,
+    auto_purge_days: u32,
+}
+
+impl Default for GuiSettings {
+    fn default() -> Self {
+        Self {
+            duplicate_min_size_mb: 10,
+            auto_quarantine: false,
+            verify_before_restore: true,
+            quarantine_dir: default_quarantine_dir(),
+            auto_purge_days: 30,
+        }
+    }
+}
+
+struct AppState {
+    snapshot: RwLock<Option<ScanSnapshot>>,
+    duplicate_groups: RwLock<Vec<DuplicateGroup>>,
+    document_groups: RwLock<Vec<DuplicateGroup>>,
+    image_groups: RwLock<Vec<DuplicateGroup>>,
+    clean_preview: RwLock<Vec<CleanableFile>>,
+    settings: RwLock<GuiSettings>,
+}
+
+impl Default for AppState {
+    fn default() -> Self {
+        Self {
+            snapshot: RwLock::new(None),
+            duplicate_groups: RwLock::new(Vec::new()),
+            document_groups: RwLock::new(Vec::new()),
+            image_groups: RwLock::new(Vec::new()),
+            clean_preview: RwLock::new(Vec::new()),
+            settings: RwLock::new(GuiSettings::default()),
+        }
+    }
+}
+
+fn default_quarantine_dir() -> PathBuf {
+    if let Some(mut base) = dirs::data_dir() {
+        base.push("limpiador");
+        base.push("quarantine");
+        base
+    } else if let Some(mut home) = dirs::home_dir() {
+        home.push(".limpiador");
+        home.push("quarantine");
+        home
+    } else {
+        PathBuf::from(".limpiador/quarantine")
+    }
+}
+
+fn create_quarantine_manager(settings: &GuiSettings, override_days: Option<u32>) -> QuarantineManager {
+    let days = override_days.unwrap_or(settings.auto_purge_days);
+    QuarantineManager::new(settings.quarantine_dir.clone(), days)
+}
+
+fn recompute_group_metrics(group: &mut DuplicateGroup) {
+    group
+        .files
+        .sort_by(|a, b| b.metadata.size.0.cmp(&a.metadata.size.0));
+    let total_size: u64 = group.files.iter().map(|f| f.metadata.size.0).sum();
+    group.total_size = FileSize(total_size);
+    let keeper = group.files.first().map(|f| f.metadata.size.0).unwrap_or(0);
+    group.potential_savings = FileSize(total_size.saturating_sub(keeper));
+}
+
+#[derive(Debug, Deserialize)]
+struct ScanRequest {
+    path: String,
+    incremental: bool,
+}
+
+#[derive(Debug, Serialize)]
+struct ScanResponse {
+    files_found: usize,
+    total_size_bytes: u64,
+    total_size_human: String,
+    duration_ms: u64,
+    scanned_path: String,
+}
+
+#[derive(Debug, Deserialize)]
+struct DuplicateRequest {
+    path: String,
+    min_size_mb: Option<u64>,
+}
+
+#[derive(Debug, Deserialize)]
+struct SimilarDocumentsRequest {
+    path: String,
+    threshold: Option<f32>,
+}
+
+#[derive(Debug, Deserialize)]
+struct SimilarImagesRequest {
+    path: String,
+    threshold: Option<f32>,
+}
+
+#[derive(Debug, Serialize)]
+struct Stats {
+    total_files: u64,
+    total_size_bytes: u64,
+    total_size_human: String,
+    duplicate_groups: usize,
+    duplicate_files: u64,
+    potential_savings_bytes: u64,
+    potential_savings_human: String,
+    document_groups: usize,
+    image_groups: usize,
+    quarantine_entries: usize,
+    default_duplicate_min_size_mb: u64,
+    auto_quarantine_enabled: bool,
+    last_scanned_path: Option<String>,
+    last_scanned_at: Option<String>,
+}
+
+#[derive(Debug, Serialize)]
+struct GroupSummary {
+    id: String,
+    category: String,
+    similarity_pct: f32,
+    total_size_bytes: u64,
+    total_size_human: String,
+    potential_savings_bytes: u64,
+    potential_savings_human: String,
+    files: Vec<FileSummary>,
+}
+
+#[derive(Debug, Serialize)]
+struct FileSummary {
+    path: String,
+    size_bytes: u64,
+    size_human: String,
+    modified_at: Option<String>,
+}
+
+#[derive(Debug, Serialize)]
+struct QuarantineEntrySummary {
+    id: String,
+    original_path: String,
+    quarantined_at: String,
+    size_bytes: u64,
+    size_human: String,
+    reason: String,
+}
+
+#[derive(Debug, Deserialize)]
+struct ResolveDuplicatesRequest {
+    group_id: String,
+    action: DuplicateResolutionAction,
+    file_paths: Vec<String>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum DuplicateResolutionAction {
+    Delete,
+    Quarantine,
+}
+
+#[derive(Debug, Serialize)]
+struct ResolveDuplicatesResponse {
+    deleted: usize,
+    quarantined: usize,
+    warnings: Vec<String>,
+    updated_group: Option<GroupSummary>,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+struct SettingsPayload {
+    duplicate_min_size_mb: u64,
+    auto_quarantine: bool,
+    verify_before_restore: bool,
+    quarantine_dir: PathBuf,
+    auto_purge_days: u32,
+}
+
+#[derive(Debug, Deserialize)]
+struct UpdateSettingsRequest {
+    duplicate_min_size_mb: Option<u64>,
+    auto_quarantine: Option<bool>,
+    verify_before_restore: Option<bool>,
+    quarantine_dir: Option<PathBuf>,
+    auto_purge_days: Option<u32>,
+}
+
+#[derive(Debug, Deserialize)]
+struct RestoreQuarantineRequest {
+    id: String,
+    verify: Option<bool>,
+}
+
+#[derive(Debug, Deserialize)]
+struct PurgeQuarantineRequest {
+    older_than_days: Option<u32>,
+}
+
+fn to_human(size: u64) -> String {
+    ByteSize(size).to_string()
+}
+
+impl FileSummary {
+    fn from_entry(entry: &FileEntry) -> Self {
+        let modified = entry
+            .metadata
+            .modified_time
+            .to_datetime()
+            .map(|dt| dt.to_rfc3339());
+
+        Self {
+            path: entry.path.as_path().display().to_string(),
+            size_bytes: entry.metadata.size.0,
+            size_human: to_human(entry.metadata.size.0),
+            modified_at: modified,
+        }
+    }
+}
+
+impl QuarantineEntrySummary {
+    fn from_entry(entry: &QuarantineEntry) -> Self {
+        Self {
+            id: entry.id.to_string(),
+            original_path: entry.original_path.display().to_string(),
+            quarantined_at: entry.quarantined_at.to_rfc3339(),
+            size_bytes: entry.size,
+            size_human: to_human(entry.size),
+            reason: entry.reason.clone(),
+        }
+    }
+}
+
+impl From<&GuiSettings> for SettingsPayload {
+    fn from(settings: &GuiSettings) -> Self {
+        Self {
+            duplicate_min_size_mb: settings.duplicate_min_size_mb,
+            auto_quarantine: settings.auto_quarantine,
+            verify_before_restore: settings.verify_before_restore,
+            quarantine_dir: settings.quarantine_dir.clone(),
+            auto_purge_days: settings.auto_purge_days,
+        }
+    }
+}
+
+impl GroupSummary {
+    fn from_duplicate_group(group: &DuplicateGroup, category: &str) -> Self {
+        let total_size = group.total_size.bytes();
+        let potential = group.potential_savings.bytes();
+        let files = group
+            .files
+            .iter()
+            .map(FileSummary::from_entry)
+            .collect::<Vec<_>>();
+
+        Self {
+            id: group.id.to_string(),
+            category: category.to_string(),
+            similarity_pct: group.similarity.percentage(),
+            total_size_bytes: total_size,
+            total_size_human: to_human(total_size),
+            potential_savings_bytes: potential,
+            potential_savings_human: to_human(potential),
+            files,
+        }
+    }
+}
+
+async fn perform_scan(path: PathBuf) -> CoreResult<ScanSnapshot> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let scanner = Scanner::new();
+        let files = scanner.scan(&path)?;
+        let total_size = files.iter().map(|entry| entry.metadata.size.0).sum();
+
+        Ok(ScanSnapshot {
+            root: path,
+            files,
+            total_size,
+            scanned_at: Utc::now(),
+        })
+    })
+    .await
+    .map_err(|err| CoreError::Other(format!("Error interno al escanear: {err}")))?
+}
+
+async fn ensure_snapshot(state: &AppState, path: &Path) -> Result<(), String> {
+    let needs_scan = {
+        let guard = state.snapshot.read().await;
+        match guard.as_ref() {
+            Some(snapshot) => snapshot.root != path,
+            None => true,
+        }
+    };
+
+    if needs_scan {
+        let snapshot = perform_scan(path.to_path_buf())
+            .await
+            .map_err(|err| err.to_string())?;
+
+        {
+            let mut guard = state.snapshot.write().await;
+            *guard = Some(snapshot);
+        }
+
+        state.duplicate_groups.write().await.clear();
+        state.document_groups.write().await.clear();
+        state.image_groups.write().await.clear();
+    }
+
+    Ok(())
+}
+
+#[tauri::command]
+async fn scan_directory(state: State<'_, AppState>, request: ScanRequest) -> Result<ScanResponse, String> {
+    let path = PathBuf::from(&request.path);
+    let timer = Instant::now();
+
+    let snapshot = perform_scan(path.clone())
+        .await
+        .map_err(|err| err.to_string())?;
+
+    let files_found = snapshot.files.len();
+    let total_size = snapshot.total_size;
+    let duration_ms = timer.elapsed().as_millis() as u64;
+
+    {
+        let mut guard = state.snapshot.write().await;
+        *guard = Some(snapshot);
+    }
+    state.duplicate_groups.write().await.clear();
+    state.document_groups.write().await.clear();
+    state.image_groups.write().await.clear();
+
+    Ok(ScanResponse {
+        files_found,
+        total_size_bytes: total_size,
+        total_size_human: to_human(total_size),
+        duration_ms,
+        scanned_path: path.display().to_string(),
+    })
+}
+
+#[tauri::command]
+async fn find_duplicates(
+    state: State<'_, AppState>,
+    request: DuplicateRequest,
+) -> Result<Vec<GroupSummary>, String> {
+    let path = PathBuf::from(&request.path);
+    ensure_snapshot(&state, &path).await?;
+
+    let default_min_size = {
+        let guard = state.settings.read().await;
+        guard.duplicate_min_size_mb
+    };
+
+    let min_size_mb = request.min_size_mb.unwrap_or(default_min_size).max(1);
+    let min_bytes = min_size_mb * 1_048_576;
+
+    let snapshot_guard = state.snapshot.read().await;
+    let snapshot = snapshot_guard
+        .as_ref()
+        .ok_or_else(|| "Debes realizar un escaneo primero".to_string())?;
+    let files: Vec<_> = snapshot
+        .files
+        .iter()
+        .cloned()
+        .filter(|f| f.metadata.size.0 >= min_bytes)
+        .collect();
+    drop(snapshot_guard);
+
+    if files.is_empty() {
+        return Ok(Vec::new());
+    }
+
+    let mut config = DuplicateFinderConfig::default();
+    config.min_file_size = min_bytes;
+    let finder = ExactDuplicateFinder::with_config(config);
+    let groups = finder
+        .find_duplicates(files)
+        .await
+        .map_err(|err| err.to_string())?;
+
+    let summaries: Vec<GroupSummary> = groups
+        .iter()
+        .map(|group| GroupSummary::from_duplicate_group(group, "duplicates"))
+        .collect();
+
+    {
+        let mut guard = state.duplicate_groups.write().await;
+        *guard = groups;
+    }
+
+    Ok(summaries)
+}
+
+#[tauri::command]
+async fn list_duplicate_groups(state: State<'_, AppState>) -> Result<Vec<GroupSummary>, String> {
+    let guard = state.duplicate_groups.read().await;
+    Ok(guard
+        .iter()
+        .map(|group| GroupSummary::from_duplicate_group(group, "duplicates"))
+        .collect())
+}
+
+#[tauri::command]
+async fn resolve_duplicate_group(
+    state: State<'_, AppState>,
+    request: ResolveDuplicatesRequest,
+) -> Result<ResolveDuplicatesResponse, String> {
+    if request.file_paths.is_empty() {
+        return Err("Debes seleccionar al menos un archivo".to_string());
+    }
+
+    let group_id =
+        Uuid::parse_str(&request.group_id).map_err(|_| "Identificador de grupo inválido".to_string())?;
+    let settings = { state.settings.read().await.clone() };
+
+    let selected_files = {
+        let guard = state.duplicate_groups.read().await;
+        let group = guard
+            .iter()
+            .find(|g| g.id == group_id)
+            .cloned()
+            .ok_or_else(|| "Grupo no encontrado".to_string())?;
+
+        let mut map: HashMap<String, FileEntry> = HashMap::new();
+        for file in &group.files {
+            map.insert(file.path.as_path().display().to_string(), file.clone());
+        }
+
+        let mut selected = Vec::new();
+        for path in &request.file_paths {
+            if let Some(entry) = map.get(path) {
+                selected.push(entry.clone());
+            } else {
+                return Err(format!("Archivo fuera del grupo: {}", path));
+            }
+        }
+
+        selected
+    };
+
+    let mut deleted = 0usize;
+    let mut quarantined = 0usize;
+    let mut warnings = Vec::new();
+    let mut processed_paths: HashSet<PathBuf> = HashSet::new();
+
+    for file in &selected_files {
+        let path_buf = file.path.as_path().to_path_buf();
+        match request.action {
+            DuplicateResolutionAction::Delete => match fs::remove_file(&path_buf) {
+                Ok(_) => {
+                    processed_paths.insert(path_buf);
+                    deleted += 1;
+                }
+                Err(err) => warnings.push(format!(
+                    "No se pudo eliminar {}: {}",
+                    file.path.as_path().display(),
+                    err
+                )),
+            },
+            DuplicateResolutionAction::Quarantine => {
+                let manager = create_quarantine_manager(&settings, None);
+                match manager
+                    .quarantine(file, "Duplicado gestionado desde GUI".to_string())
+                    .await
+                {
+                    Ok(_) => match fs::remove_file(&path_buf) {
+                        Ok(_) => {
+                            processed_paths.insert(path_buf);
+                            quarantined += 1;
+                        }
+                        Err(err) => warnings.push(format!(
+                            "Archivo en cuarentena pero no se pudo eliminar {}: {}",
+                            file.path.as_path().display(),
+                            err
+                        )),
+                    },
+                    Err(err) => warnings.push(format!(
+                        "No se pudo mover a cuarentena {}: {}",
+                        file.path.as_path().display(),
+                        err
+                    )),
+                }
+            }
+        }
+    }
+
+    let mut updated_group = None;
+    if !processed_paths.is_empty() {
+        let mut guard = state.duplicate_groups.write().await;
+        if let Some(pos) = guard.iter().position(|g| g.id == group_id) {
+            if let Some(group) = guard.get_mut(pos) {
+                group.files.retain(|file| !processed_paths.contains(file.path.as_path()));
+                if group.files.len() <= 1 {
+                    guard.remove(pos);
+                } else {
+                    recompute_group_metrics(group);
+                    updated_group = Some(GroupSummary::from_duplicate_group(group, "duplicates"));
+                }
+            }
+        }
+    }
+
+    Ok(ResolveDuplicatesResponse {
+        deleted,
+        quarantined,
+        warnings,
+        updated_group,
+    })
+}
+
+#[derive(Debug, Serialize)]
+struct PurgeQuarantineResponse {
+    purged: usize,
+}
+
+#[tauri::command]
+async fn list_quarantine_entries(state: State<'_, AppState>) -> Result<Vec<QuarantineEntrySummary>, String> {
+    let settings = state.settings.read().await.clone();
+    let manager = create_quarantine_manager(&settings, None);
+    let entries = manager
+        .list_all()
+        .map_err(|err| err.to_string())?;
+    Ok(entries.iter().map(QuarantineEntrySummary::from_entry).collect())
+}
+
+#[tauri::command]
+async fn restore_quarantine_entry(
+    state: State<'_, AppState>,
+    request: RestoreQuarantineRequest,
+) -> Result<(), String> {
+    let id = Uuid::parse_str(&request.id).map_err(|_| "Identificador inválido".to_string())?;
+    let settings = state.settings.read().await.clone();
+    let manager = create_quarantine_manager(&settings, None);
+    let entries = manager
+        .list_all()
+        .map_err(|err| err.to_string())?;
+    let entry = entries
+        .into_iter()
+        .find(|entry| entry.id == id)
+        .ok_or_else(|| "Entrada no encontrada".to_string())?;
+
+    let verify = request.verify.unwrap_or(settings.verify_before_restore);
+    manager
+        .restore(&entry, verify)
+        .await
+        .map_err(|err| err.to_string())
+}
+
+#[tauri::command]
+async fn purge_quarantine(
+    state: State<'_, AppState>,
+    request: PurgeQuarantineRequest,
+) -> Result<PurgeQuarantineResponse, String> {
+    let settings = state.settings.read().await.clone();
+    let manager = create_quarantine_manager(&settings, request.older_than_days);
+    let purged = manager
+        .purge_old()
+        .await
+        .map_err(|err| err.to_string())?;
+
+    Ok(PurgeQuarantineResponse {
+        purged: purged.len(),
+    })
+}
+
+#[tauri::command]
+async fn get_settings(state: State<'_, AppState>) -> Result<SettingsPayload, String> {
+    let settings = state.settings.read().await;
+    Ok(SettingsPayload::from(&*settings))
+}
+
+#[tauri::command]
+async fn update_settings(
+    state: State<'_, AppState>,
+    request: UpdateSettingsRequest,
+) -> Result<SettingsPayload, String> {
+    let mut settings = state.settings.write().await;
+
+    if let Some(value) = request.duplicate_min_size_mb {
+        settings.duplicate_min_size_mb = value.max(1);
+    }
+    if let Some(value) = request.auto_quarantine {
+        settings.auto_quarantine = value;
+    }
+    if let Some(value) = request.verify_before_restore {
+        settings.verify_before_restore = value;
+    }
+    if let Some(value) = request.quarantine_dir {
+        settings.quarantine_dir = value;
+    }
+    if let Some(value) = request.auto_purge_days {
+        settings.auto_purge_days = value.max(1);
+    }
+
+    if let Err(err) = fs::create_dir_all(&settings.quarantine_dir) {
+        return Err(format!(
+            "No se pudo preparar el directorio de cuarentena: {}",
+            err
+        ));
+    }
+
+    Ok(SettingsPayload::from(&*settings))
+}
+
+#[tauri::command]
+async fn find_similar_documents(
+    state: State<'_, AppState>,
+    request: SimilarDocumentsRequest,
+) -> Result<Vec<GroupSummary>, String> {
+    let path = PathBuf::from(&request.path);
+    ensure_snapshot(&state, &path).await?;
+
+    let snapshot_guard = state.snapshot.read().await;
+    let snapshot = snapshot_guard
+        .as_ref()
+        .ok_or_else(|| "Debes realizar un escaneo primero".to_string())?;
+    let files = snapshot.files.clone();
+    drop(snapshot_guard);
+
+    let finder = DocumentSimilarityFinder::default();
+    let threshold = request.threshold.unwrap_or(0.8);
+    let groups = finder
+        .find_similar(files, threshold)
+        .await
+        .map_err(|err| err.to_string())?;
+
+    let summaries: Vec<GroupSummary> = groups
+        .iter()
+        .map(|group| GroupSummary::from_duplicate_group(group, "documents"))
+        .collect();
+
+    {
+        let mut guard = state.document_groups.write().await;
+        *guard = groups;
+    }
+
+    Ok(summaries)
+}
+
+#[tauri::command]
+async fn find_similar_images(
+    state: State<'_, AppState>,
+    request: SimilarImagesRequest,
+) -> Result<Vec<GroupSummary>, String> {
+    let path = PathBuf::from(&request.path);
+    ensure_snapshot(&state, &path).await?;
+
+    let snapshot_guard = state.snapshot.read().await;
+    let snapshot = snapshot_guard
+        .as_ref()
+        .ok_or_else(|| "Debes realizar un escaneo primero".to_string())?;
+    let files = snapshot.files.clone();
+    drop(snapshot_guard);
+
+    let finder = ImageSimilarityFinder::new();
+    let threshold = request.threshold.unwrap_or(0.85);
+    let groups = finder
+        .find_similar(files, threshold)
+        .await
+        .map_err(|err| err.to_string())?;
+
+    let summaries: Vec<GroupSummary> = groups
+        .iter()
+        .map(|group| GroupSummary::from_duplicate_group(group, "images"))
+        .collect();
+
+    {
+        let mut guard = state.image_groups.write().await;
+        *guard = groups;
+    }
+
+    Ok(summaries)
+}
+
+#[tauri::command]
+async fn get_stats(state: State<'_, AppState>) -> Result<Stats, String> {
+    let snapshot_guard = state.snapshot.read().await;
+    let duplicate_guard = state.duplicate_groups.read().await;
+    let document_guard = state.document_groups.read().await;
+    let image_guard = state.image_groups.read().await;
+    let settings = state.settings.read().await.clone();
+
+    let (total_files, total_size, path, scanned_at) = if let Some(snapshot) = snapshot_guard.as_ref() {
+        (
+            snapshot.files.len() as u64,
+            snapshot.total_size,
+            Some(snapshot.root.display().to_string()),
+            Some(snapshot.scanned_at),
+        )
+    } else {
+        (0, 0, None, None)
+    };
+
+    let duplicate_files = duplicate_guard
+        .iter()
+        .map(|group| group.files.len().saturating_sub(1) as u64)
+        .sum::<u64>();
+
+    let potential_savings = duplicate_guard
+        .iter()
+        .map(|group| group.potential_savings.0)
+        .sum::<u64>()
+        + document_guard
+            .iter()
+            .map(|group| group.potential_savings.0)
+            .sum::<u64>()
+        + image_guard
+            .iter()
+            .map(|group| group.potential_savings.0)
+            .sum::<u64>();
+
+    let quarantine_entries = match create_quarantine_manager(&settings, None).list_all() {
+        Ok(entries) => entries.len(),
+        Err(err) => {
+            warn!("No se pudieron leer entradas de cuarentena: {err}");
+            0
+        }
+    };
+
+    Ok(Stats {
+        total_files,
+        total_size_bytes: total_size,
+        total_size_human: to_human(total_size),
+        duplicate_groups: duplicate_guard.len(),
+        duplicate_files,
+        potential_savings_bytes: potential_savings,
+        potential_savings_human: to_human(potential_savings),
+        document_groups: document_guard.len(),
+        image_groups: image_guard.len(),
+        quarantine_entries,
+        default_duplicate_min_size_mb: settings.duplicate_min_size_mb,
+        auto_quarantine_enabled: settings.auto_quarantine,
+        last_scanned_path: path,
+        last_scanned_at: scanned_at.map(|ts| ts.to_rfc3339()),
+    })
+}
+
+#[derive(Debug, Serialize)]
+struct CleanCategoryInfo {
+    id: String,
+    name: String,
+    description: String,
+    enabled: bool,
+}
+
+#[derive(Debug, Deserialize)]
+struct PreviewCleaningRequest {
+    categories: Vec<String>,
+    min_age_days: Option<u32>,
+    limit: Option<usize>,
+}
+
+#[derive(Debug, Serialize)]
+struct CleanableFileSummary {
+    path: String,
+    size_bytes: u64,
+    size_human: String,
+    category: String,
+    reason: String,
+    age_days: u32,
+}
+
+#[derive(Debug, Deserialize)]
+struct ExecuteCleaningRequest {
+    categories: Vec<String>,
+    min_age_days: Option<u32>,
+    limit: Option<usize>,
+    dry_run: bool,
+}
+
+#[derive(Debug, Serialize)]
+struct CleaningReport {
+    files_processed: usize,
+    files_deleted: usize,
+    space_freed_bytes: u64,
+    space_freed_human: String,
+    errors: Vec<String>,
+    duration_ms: u64,
+}
+
+#[derive(Debug, Deserialize)]
+struct ApplyRulesRequest {
+    rules_file: String,
+    target_path: String,
+    dry_run: bool,
+}
+
+#[derive(Debug, Serialize)]
+struct RuleExecutionSummary {
+    total_files_processed: usize,
+    total_rules_matched: usize,
+    total_actions_executed: usize,
+    results: Vec<RuleResultSummary>,
+}
+
+#[derive(Debug, Serialize)]
+struct RuleResultSummary {
+    file_path: String,
+    rule_name: String,
+    actions_executed: Vec<String>,
+    success: bool,
+    error: Option<String>,
+}
+
+#[tauri::command]
+async fn list_clean_categories() -> Result<Vec<CleanCategoryInfo>, String> {
+    Ok(vec![
+        CleanCategoryInfo {
+            id: "browser_cache".to_string(),
+            name: "Browser Cache".to_string(),
+            description: "Temporary cache from Chrome, Firefox, Edge, Safari, and Brave".to_string(),
+            enabled: true,
+        },
+        CleanCategoryInfo {
+            id: "temp_files".to_string(),
+            name: "Temporary Files".to_string(),
+            description: "System and application temporary files".to_string(),
+            enabled: true,
+        },
+        CleanCategoryInfo {
+            id: "thumbnails".to_string(),
+            name: "Thumbnail Cache".to_string(),
+            description: "Windows, macOS, and Linux thumbnail caches".to_string(),
+            enabled: true,
+        },
+        CleanCategoryInfo {
+            id: "old_logs".to_string(),
+            name: "Old Log Files".to_string(),
+            description: "Application and system log files older than threshold".to_string(),
+            enabled: true,
+        },
+        CleanCategoryInfo {
+            id: "uninstall_leftovers".to_string(),
+            name: "Uninstall Leftovers".to_string(),
+            description: "Residual files from uninstalled applications".to_string(),
+            enabled: true,
+        },
+        CleanCategoryInfo {
+            id: "old_downloads".to_string(),
+            name: "Old Downloads".to_string(),
+            description: "Unused files in Downloads folder older than threshold".to_string(),
+            enabled: true,
+        },
+    ])
+}
+
+#[tauri::command]
+async fn preview_cleaning(
+    state: State<'_, AppState>,
+    request: PreviewCleaningRequest,
+) -> Result<Vec<CleanableFileSummary>, String> {
+    let categories: Vec<CleanCategory> = request
+        .categories
+        .iter()
+        .filter_map(|cat| match cat.as_str() {
+            "browser_cache" => Some(CleanCategory::BrowserCache),
+            "temp_files" => Some(CleanCategory::TempFiles),
+            "thumbnails" => Some(CleanCategory::Thumbnails),
+            "old_logs" => Some(CleanCategory::OldLogs),
+            "uninstall_leftovers" => Some(CleanCategory::UninstallLeftovers),
+            "downloads" => Some(CleanCategory::Downloads),
+            _ => None,
+        })
+        .collect();
+
+    if categories.is_empty() {
+        return Err("Must select at least one category".to_string());
+    }
+
+    let engine = CleanerEngine::new();
+    let options = CleanOptions {
+        categories,
+        min_age_days: request.min_age_days.unwrap_or(30),
+        limit: request.limit,
+        dry_run: true,
+        use_quarantine: false,
+        protected_dirs: Vec::new(),
+        strict_protection: true,
+        parallel: true,
+    };
+
+    let cleanable = engine
+        .find_cleanable(&options)
+        .await
+        .map_err(|err| err.to_string())?;
+
+    let now = Utc::now();
+    let summaries: Vec<CleanableFileSummary> = cleanable
+        .iter()
+        .map(|file| {
+            let age_days = if let Some(modified) = file.metadata.modified_time.to_datetime() {
+                (now - modified).num_days().max(0) as u32
+            } else {
+                0
+            };
+
+            CleanableFileSummary {
+                path: file.path.display().to_string(),
+                size_bytes: file.metadata.size.0,
+                size_human: to_human(file.metadata.size.0),
+                category: format!("{:?}", file.category),
+                reason: file.reason.clone(),
+                age_days,
+            }
+        })
+        .collect();
+
+    {
+        let mut guard = state.clean_preview.write().await;
+        *guard = cleanable;
+    }
+
+    Ok(summaries)
+}
+
+#[tauri::command]
+async fn execute_cleaning(
+    state: State<'_, AppState>,
+    request: ExecuteCleaningRequest,
+) -> Result<CleaningReport, String> {
+    let categories: Vec<CleanCategory> = request
+        .categories
+        .iter()
+        .filter_map(|cat| match cat.as_str() {
+            "browser_cache" => Some(CleanCategory::BrowserCache),
+            "temp_files" => Some(CleanCategory::TempFiles),
+            "thumbnails" => Some(CleanCategory::Thumbnails),
+            "old_logs" => Some(CleanCategory::OldLogs),
+            "uninstall_leftovers" => Some(CleanCategory::UninstallLeftovers),
+            "downloads" => Some(CleanCategory::Downloads),
+            _ => None,
+        })
+        .collect();
+
+    if categories.is_empty() {
+        return Err("Must select at least one category".to_string());
+    }
+
+    let timer = Instant::now();
+    let engine = CleanerEngine::new();
+    let options = CleanOptions {
+        categories,
+        min_age_days: request.min_age_days.unwrap_or(30),
+        limit: request.limit,
+        dry_run: request.dry_run,
+        use_quarantine: false,
+        protected_dirs: Vec::new(),
+        strict_protection: true,
+        parallel: true,
+    };
+
+    let cleanable = engine
+        .find_cleanable(&options)
+        .await
+        .map_err(|err| err.to_string())?;
+
+    let report = engine
+        .clean(cleanable, &options)
+        .await
+        .map_err(|err| err.to_string())?;
+
+    let duration_ms = timer.elapsed().as_millis() as u64;
+
+    Ok(CleaningReport {
+        files_processed: report.stats.files_processed,
+        files_deleted: report.stats.files_deleted,
+        space_freed_bytes: report.stats.space_freed.0,
+        space_freed_human: to_human(report.stats.space_freed.0),
+        errors: report.errors,
+        duration_ms,
+    })
+}
+
+#[tauri::command]
+async fn apply_rules(
+    state: State<'_, AppState>,
+    request: ApplyRulesRequest,
+) -> Result<RuleExecutionSummary, String> {
+    let rules_path = PathBuf::from(&request.rules_file);
+    if !rules_path.exists() {
+        return Err(format!("Rules file not found: {}", request.rules_file));
+    }
+
+    let rules_content = fs::read_to_string(&rules_path)
+        .map_err(|err| format!("Failed to read rules file: {}", err))?;
+
+    let mut engine = RuleEngine::new();
+
+    if rules_path.extension().and_then(|e| e.to_str()) == Some("json") {
+        engine
+            .load_from_json(&rules_content)
+            .map_err(|err| err.to_string())?;
+    } else {
+        engine
+            .load_from_yaml(&rules_content)
+            .map_err(|err| err.to_string())?;
+    }
+
+    for rule in engine.rules() {
+        engine
+            .validate_rule(rule)
+            .map_err(|err| format!("Invalid rule '{}': {}", rule.name, err))?;
+    }
+
+    let target_path = PathBuf::from(&request.target_path);
+    ensure_snapshot(&state, &target_path).await?;
+
+    let snapshot_guard = state.snapshot.read().await;
+    let snapshot = snapshot_guard
+        .as_ref()
+        .ok_or_else(|| "Must scan directory first".to_string())?;
+    let files = snapshot.files.clone();
+    drop(snapshot_guard);
+
+    let report = engine
+        .apply_rules(&files, request.dry_run)
+        .await
+        .map_err(|err| err.to_string())?;
+
+    let results: Vec<RuleResultSummary> = report
+        .results
+        .iter()
+        .map(|result| RuleResultSummary {
+            file_path: result.file_path.display().to_string(),
+            rule_name: result.rule_name.clone(),
+            actions_executed: result.actions_executed.clone(),
+            success: result.success,
+            error: result.error.clone(),
+        })
+        .collect();
+
+    Ok(RuleExecutionSummary {
+        total_files_processed: report.total_files_processed,
+        total_rules_matched: report.total_rules_matched,
+        total_actions_executed: report.total_actions_executed,
+        results,
+    })
+}
+
+fn main() {
+    if let Err(err) = tracing_subscriber::fmt()
+        .with_env_filter("info")
+        .try_init()
+    {
+        eprintln!("No se pudo inicializar tracing: {err}");
+    }
+
+    tauri::Builder::default()
+        .manage(AppState::default())
+        .invoke_handler(tauri::generate_handler![
+            scan_directory,
+            find_duplicates,
+            list_duplicate_groups,
+            resolve_duplicate_group,
+            list_clean_categories,
+            preview_cleaning,
+            execute_cleaning,
+            find_similar_documents,
+            find_similar_images,
+            apply_rules,
+            list_quarantine_entries,
+            restore_quarantine_entry,
+            purge_quarantine,
+            get_settings,
+            update_settings,
+            get_stats,
+        ])
+        .setup(|app| {
+            #[cfg(debug_assertions)]
+            if let Some(window) = app.get_window("main") {
+                window.open_devtools();
+            }
+            Ok(())
+        })
+        .run(tauri::generate_context!())
+        .unwrap_or_else(|err| error!("Error al ejecutar la aplicación Tauri: {err}"));
+}

@@ -1,0 +1,27 @@
+[package]
+name = "limpiador-cleaner"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+
+[dependencies]
+limpiador-core = { path = "../limpiador-core" }
+tokio = { workspace = true }
+async-trait = { workspace = true }
+anyhow = { workspace = true }
+thiserror = { workspace = true }
+tracing = { workspace = true }
+serde = { workspace = true }
+serde_yaml = { workspace = true }
+serde_json = { workspace = true }
+walkdir = "2.5"
+regex = "1.10"
+chrono = { workspace = true }
+rayon = { workspace = true }
+dirs = "5.0"
+once_cell = "1.19"
+
+[dev-dependencies]
+tempfile = "3.10"
+tracing-subscriber = { workspace = true }

@@ -1,0 +1,182 @@
+# Ejemplo de configuración para Limpiador
+# Copiar a ~/.config/limpiador/config.yaml (Linux/macOS)
+# o %APPDATA%\limpiador\config.yaml (Windows)
+
+# Configuración de privacidad (NO NEGOCIABLE)
+privacy:
+  # Sin telemetría (SIEMPRE false, no se puede cambiar)
+  telemetry_enabled: false
+
+  # Generar logs locales
+  enable_logging: true
+
+  # Directorio de logs (null = no logs)
+  log_directory: "./logs"
+
+  # Nivel de logging: error, warn, info, debug, trace
+  log_level: "info"
+
+# Configuración de rendimiento
+performance:
+  # Threads para I/O (null = automático)
+  io_threads: null
+
+  # Threads para CPU (null = automático)
+  cpu_threads: null
+
+  # Usar SIMD cuando esté disponible (AVX2, NEON)
+  enable_simd: true
+
+  # Tamaño de buffer para lectura (bytes)
+  read_buffer_size: 8388608  # 8 MB
+
+  # Usar memory mapping para archivos grandes
+  use_mmap: true
+
+  # Umbral para mmap (bytes)
+  mmap_threshold: 104857600  # 100 MB
+
+# Configuración de escaneo
+scanning:
+  # Seguir symlinks
+  follow_symlinks: false
+
+  # Escaneo incremental (usar watchers del FS)
+  incremental_scan: true
+
+  # Calcular hash parcial por defecto
+  compute_partial_hash: true
+
+  # Tamaño del hash parcial (KB desde inicio y fin)
+  partial_hash_size_kb: 64
+
+  # Calcular hash completo automáticamente
+  compute_full_hash: false
+
+  # Solo para candidatos a duplicados
+  full_hash_only_candidates: true
+
+# Configuración de compresión
+compression:
+  # Formato por defecto: zstd, lz4, brotli, lzma2
+  default_format: "zstd"
+
+  # Nivel de compresión (1-22 para zstd, 1-9 para otros)
+  compression_level: 3
+
+  # Ratio mínimo para comprimir (1.05 = 5% de ahorro mínimo)
+  min_ratio: 1.05
+
+  # Verificar checksum después de comprimir
+  verify_after_compress: true
+
+# Configuración de cuarentena
+quarantine:
+  # Directorio de cuarentena
+  quarantine_directory: "./.limpiador/quarantine"
+
+  # Días antes de auto-purgar (0 = nunca)
+  auto_purge_days: 30
+
+  # Verificar integridad al restaurar
+  verify_on_restore: true
+
+# Rutas protegidas del sistema (NO TOCAR)
+# Estas rutas NUNCA serán modificadas por Limpiador
+protected_paths:
+  # Windows
+  - "C:\\Windows"
+  - "C:\\Program Files"
+  - "C:\\Program Files (x86)"
+
+  # macOS
+  - "/System"
+  - "/Library"
+  - "/Applications"
+  - "/usr"
+  - "/bin"
+  - "/sbin"
+
+  # Linux
+  - "/sys"
+  - "/proc"
+  - "/dev"
+  - "/usr"
+  - "/bin"
+  - "/sbin"
+  - "/lib"
+  - "/lib64"
+
+# Rutas excluidas por el usuario
+# Añade aquí tus directorios importantes que NO quieres que Limpiador toque
+excluded_paths:
+  - "C:\\Users\\Usuario\\Important"
+  - "~/Documents/Critical"
+  - "/home/user/work"
+
+# Patrones de archivos a excluir
+excluded_patterns:
+  - "*.backup"
+  - "*.important"
+  - ".git/**"
+  - "node_modules/package.json"  # Mantener solo package.json
+
+# Perfil activo (opcional)
+# Opciones: fotógrafo, desarrollador, gamer, oficina, custom
+active_profile: "custom"
+
+# Perfiles específicos por profesión
+profiles:
+  fotografo:
+    compression_format: "zstd"
+    compression_level: 7
+    cold_file_days: 180
+    extensions_to_compress:
+      - ".psd"
+      - ".tif"
+      - ".tiff"
+      - ".cr2"
+      - ".nef"
+      - ".arw"
+
+  desarrollador:
+    clean_node_modules: true
+    clean_target_dirs: true
+    cold_file_days: 90
+    paths_to_clean:
+      - "**/node_modules"
+      - "**/target"
+      - "**/.next"
+      - "**/dist"
+
+  gamer:
+    compress_replays: true
+    cold_file_days: 30
+    compression_format: "lz4"  # Más rápido
+    paths_to_compress:
+      - "**/Replays"
+      - "**/Recordings"
+
+  oficina:
+    cold_file_days: 180
+    compression_format: "brotli"  # Mejor para documentos
+    extensions_to_compress:
+      - ".doc"
+      - ".docx"
+      - ".xls"
+      - ".xlsx"
+
+# Configuración avanzada
+advanced:
+  # Tamaño máximo de archivo para hash completo (bytes)
+  # Archivos más grandes usarán solo hash parcial
+  max_full_hash_size: 10737418240  # 10 GB
+
+  # Número de archivos por batch en DB
+  db_batch_size: 1000
+
+  # Habilitar deduplicación a nivel de bloque
+  enable_block_dedup: false
+
+  # Tamaño de chunk para block dedup (bytes)
+  chunk_size: 65536  # 64 KB

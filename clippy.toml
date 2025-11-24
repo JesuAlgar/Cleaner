@@ -1,0 +1,13 @@
+# Configuración de Clippy para el proyecto
+
+# Avisar sobre TODOs
+warn-on-all-wildcard-imports = true
+
+# Complejidad cognitiva máxima
+cognitive-complexity-threshold = 30
+
+# Máximo de argumentos en funciones
+too-many-arguments-threshold = 7
+
+# Nivel de verbosidad
+verbose-bit-mask-threshold = 1

@@ -1,0 +1,44 @@
+[package]
+name = "limpiador-gui"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+
+[build-dependencies]
+tauri-build = { workspace = true }
+
+[dependencies]
+limpiador-core = { path = "../limpiador-core" }
+limpiador-indexer = { path = "../limpiador-indexer" }
+limpiador-db = { path = "../limpiador-db" }
+limpiador-dedup = { path = "../limpiador-dedup" }
+limpiador-similar = { path = "../limpiador-similar" }
+# limpiador-video = { path = "../limpiador-video" }  # Deshabilitado temporalmente por issue de ffmpeg
+limpiador-audio = { path = "../limpiador-audio" }
+limpiador-analytics = { path = "../limpiador-analytics" }
+limpiador-compress = { path = "../limpiador-compress" }
+limpiador-batch = { path = "../limpiador-batch" }
+limpiador-usage = { path = "../limpiador-usage" }
+limpiador-cleaner = { path = "../limpiador-cleaner" }
+limpiador-rules = { path = "../limpiador-rules" }
+limpiador-security = { path = "../limpiador-security" }
+limpiador-fs = { path = "../limpiador-fs" }
+limpiador-pro = { path = "../limpiador-pro" }
+
+# Tauri
+tauri = { workspace = true, features = ["dialog-all", "fs-all"] }
+serde = { workspace = true }
+serde_json = { workspace = true }
+tokio = { workspace = true }
+chrono = { workspace = true }
+bytesize = { workspace = true }
+tracing = { workspace = true }
+tracing-subscriber = { workspace = true }
+dirs = "5.0"
+hostname = "0.3"
+uuid = { workspace = true }
+regex = { workspace = true }
+
+[features]
+custom-protocol = ["tauri/custom-protocol"]

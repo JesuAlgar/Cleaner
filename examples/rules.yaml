@@ -1,0 +1,127 @@
+# Ejemplos de reglas para Limpiador
+
+rules:
+  # Comprimir archivos PSD grandes y antiguos
+  - name: "Comprimir archivos PSD antiguos"
+    enabled: true
+    conditions:
+      - type: extension
+        value: ".psd"
+      - type: size_gt
+        value: "250MB"
+      - type: age_days
+        value: 180
+    actions:
+      - type: compress
+        format: "zstd"
+        level: 7
+      - type: replace_original
+
+  # Comprimir RAW de cámara no editados en 1 año
+  - name: "Comprimir RAW antiguos"
+    enabled: true
+    conditions:
+      - type: extension
+        value: ".cr2,.nef,.arw,.dng"
+      - type: age_days
+        value: 365
+      - type: not_opened
+    actions:
+      - type: compress
+        format: "zstd"
+        level: 5
+
+  # Limpiar descargas antiguas
+  - name: "Limpiar descargas antiguas"
+    enabled: false
+    conditions:
+      - type: path_pattern
+        value: "*/Downloads/*"
+      - type: age_days
+        value: 90
+      - type: not_opened
+    actions:
+      - type: quarantine
+
+  # Comprimir logs viejos
+  - name: "Comprimir logs antiguos"
+    enabled: true
+    conditions:
+      - type: extension
+        value: ".log"
+      - type: age_days
+        value: 30
+      - type: size_gt
+        value: "10MB"
+    actions:
+      - type: compress
+        format: "lz4"
+        level: 1
+
+  # Mover proyectos antiguos a archivo
+  - name: "Archivar proyectos viejos"
+    enabled: false
+    conditions:
+      - type: path_pattern
+        value: "*/Projects/*"
+      - type: age_days
+        value: 180
+    actions:
+      - type: move
+        destination: "/Archive/Projects"
+
+  # Comprimir videos no editados
+  - name: "Comprimir videos fuente"
+    enabled: false
+    conditions:
+      - type: extension
+        value: ".mov,.avi"
+      - type: size_gt
+        value: "1GB"
+      - type: age_days
+        value: 90
+    actions:
+      - type: compress
+        format: "zstd"
+        level: 3
+
+  # Perfil: Fotógrafo
+  - name: "Fotógrafo: Comprimir TIFFs procesados"
+    enabled: false
+    conditions:
+      - type: extension
+        value: ".tif,.tiff"
+      - type: path_pattern
+        value: "*/Export/*"
+      - type: age_days
+        value: 60
+    actions:
+      - type: compress
+        format: "zstd"
+        level: 7
+
+  # Perfil: Desarrollador
+  - name: "Dev: Limpiar node_modules viejos"
+    enabled: false
+    conditions:
+      - type: path_pattern
+        value: "*/node_modules/*"
+      - type: age_days
+        value: 90
+    actions:
+      - type: delete
+
+  # Perfil: Gamer
+  - name: "Gamer: Comprimir replays antiguos"
+    enabled: false
+    conditions:
+      - type: path_pattern
+        value: "*/Replays/*"
+      - type: extension
+        value: ".rep,.replay"
+      - type: age_days
+        value: 30
+    actions:
+      - type: compress
+        format: "lz4"
+        level: 1

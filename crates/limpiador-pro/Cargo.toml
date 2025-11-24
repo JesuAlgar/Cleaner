@@ -1,0 +1,45 @@
+[package]
+name = "limpiador-pro"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+
+[dependencies]
+limpiador-core = { path = "../limpiador-core" }
+
+# Hashing
+blake3 = { workspace = true }
+
+# Windows integration
+windows = { workspace = true }
+
+# Async
+tokio = { workspace = true }
+
+# Serialization
+serde = { workspace = true }
+serde_json = { workspace = true }
+
+# Error handling
+anyhow = { workspace = true }
+thiserror = { workspace = true }
+
+# Logging
+tracing = { workspace = true }
+
+# Time and scheduling
+chrono = { workspace = true }
+cron = "0.12"
+
+# System utilities
+sysinfo = { workspace = true }
+
+# File system
+walkdir = { workspace = true }
+
+# Regex
+regex = { workspace = true }
+
+# UUID
+uuid = { workspace = true }

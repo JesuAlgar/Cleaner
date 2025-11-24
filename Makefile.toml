@@ -1,0 +1,56 @@
+# Makefile para cargo-make
+# Instalar con: cargo install cargo-make
+# Usar con: cargo make <task>
+
+[tasks.format]
+description = "Formatear todo el código"
+command = "cargo"
+args = ["fmt", "--all"]
+
+[tasks.lint]
+description = "Ejecutar clippy en todos los crates"
+command = "cargo"
+args = ["clippy", "--all", "--all-features", "--", "-D", "warnings"]
+
+[tasks.test]
+description = "Ejecutar todos los tests"
+command = "cargo"
+args = ["test", "--all", "--all-features"]
+
+[tasks.bench]
+description = "Ejecutar benchmarks"
+command = "cargo"
+args = ["bench", "--all"]
+
+[tasks.build]
+description = "Build release"
+command = "cargo"
+args = ["build", "--release", "--all"]
+
+[tasks.clean]
+description = "Limpiar build artifacts"
+command = "cargo"
+args = ["clean"]
+
+[tasks.doc]
+description = "Generar documentación"
+command = "cargo"
+args = ["doc", "--all", "--no-deps", "--open"]
+
+[tasks.check]
+description = "Check rápido de compilación"
+command = "cargo"
+args = ["check", "--all", "--all-features"]
+
+[tasks.ci]
+description = "Pipeline de CI (format, lint, test)"
+dependencies = ["format", "lint", "test"]
+
+[tasks.dev]
+description = "Preparar para desarrollo"
+dependencies = ["format", "check"]
+
+[tasks.release]
+description = "Build optimizado para release"
+command = "cargo"
+args = ["build", "--release", "--all"]

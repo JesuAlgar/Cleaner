@@ -1,0 +1,52 @@
+[package]
+name = "limpiador-cli"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "limpiador"
+path = "src/main.rs"
+
+[dependencies]
+limpiador-core = { path = "../limpiador-core" }
+limpiador-indexer = { path = "../limpiador-indexer" }
+limpiador-db = { path = "../limpiador-db" }
+limpiador-dedup = { path = "../limpiador-dedup" }
+limpiador-similar = { path = "../limpiador-similar" }
+limpiador-compress = { path = "../limpiador-compress" }
+limpiador-cleaner = { path = "../limpiador-cleaner" }
+limpiador-rules = { path = "../limpiador-rules" }
+limpiador-security = { path = "../limpiador-security" }
+limpiador-fs = { path = "../limpiador-fs" }
+
+# CLI
+clap = { workspace = true }
+indicatif = { workspace = true }
+colored = { workspace = true }
+dialoguer = { workspace = true }
+
+# Async runtime
+tokio = { workspace = true }
+
+# Error handling
+anyhow = { workspace = true }
+color-eyre = { workspace = true }
+
+# Logging
+tracing = { workspace = true }
+tracing-subscriber = { workspace = true }
+tracing-appender = { workspace = true }
+
+# Serialization
+serde_json = { workspace = true }
+
+# Time
+chrono = { workspace = true }
+
+# UUID
+uuid = { workspace = true }
+
+# System info
+sysinfo = { workspace = true }

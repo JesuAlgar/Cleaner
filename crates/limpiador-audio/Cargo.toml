@@ -1,0 +1,43 @@
+[package]
+name = "limpiador-audio"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+description = "Audio/music duplicate and similarity detection for Limpiador"
+
+[dependencies]
+# Core dependencies
+limpiador-core = { path = "../limpiador-core" }
+tokio = { workspace = true }
+rayon = { workspace = true }
+async-trait = { workspace = true }
+
+# Audio processing
+symphonia = { version = "0.5", features = ["all"] }
+audiotags = "0.5"
+chromaprint = { version = "0.2", optional = true }
+
+# Hashing
+blake3 = { workspace = true }
+xxhash-rust = { workspace = true }
+
+# Serialization
+serde = { workspace = true }
+serde_json = { workspace = true }
+
+# Error handling
+thiserror = { workspace = true }
+anyhow = { workspace = true }
+
+# Utilities
+chrono = { workspace = true }
+uuid = { workspace = true }
+tracing = { workspace = true }
+
+[features]
+default = []
+fingerprint = ["chromaprint"]
+
+[dev-dependencies]
+tempfile = { workspace = true }

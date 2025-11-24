@@ -1,0 +1,41 @@
+# Rust
+/target
+Cargo.lock
+**/*.rs.bk
+*.pdb
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+.DS_Store
+
+# Build artifacts
+/dist
+/release
+
+# Logs
+*.log
+logs/
+
+# Database files (development)
+*.db
+*.db-wal
+*.db-shm
+
+# Test files
+/test_data
+/quarantine_test
+
+# OS specific
+Thumbs.db
+.Spotlight-V100
+.Trashes
+
+# Limpiador specific
+limpiador.db
+limpiador-index.db
+quarantine/
+.limpiador/

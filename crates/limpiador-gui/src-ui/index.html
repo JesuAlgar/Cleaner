@@ -1,0 +1,2669 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>TRUST Lab Cleaner</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: #1a1a2e;
+            color: #eee;
+            overflow: hidden;
+        }
+
+        .app-container {
+            display: flex;
+            height: 100vh;
+        }
+
+        /* Sidebar */
+        .sidebar {
+            width: 220px;
+            background: #16213e;
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .logo {
+            text-align: center;
+            margin-bottom: 30px;
+            padding-bottom: 20px;
+            border-bottom: 1px solid #0f3460;
+        }
+
+        .logo h1 {
+            font-size: 18px;
+            color: #00d9ff;
+            margin-top: 10px;
+            line-height: 1.3;
+        }
+
+        .logo .icon {
+            font-size: 48px;
+        }
+
+        .nav-menu {
+            flex: 1;
+        }
+
+        .nav-item {
+            padding: 12px 16px;
+            margin: 5px 0;
+            border-radius: 8px;
+            cursor: pointer;
+            transition: all 0.3s;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .nav-item:hover {
+            background: #0f3460;
+        }
+
+        .nav-item.active {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+        }
+
+        .nav-item .icon {
+            font-size: 20px;
+            width: 24px;
+            text-align: center;
+        }
+
+        /* Main Content */
+        .main-content {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+
+        .header {
+            background: #16213e;
+            padding: 20px 30px;
+            border-bottom: 1px solid #0f3460;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .header h2 {
+            color: #00d9ff;
+        }
+
+        .system-info {
+            display: flex;
+            gap: 20px;
+            font-size: 14px;
+            color: #aaa;
+        }
+
+        .current-path-indicator {
+            background: #0f3460;
+            padding: 8px 16px;
+            border-radius: 6px;
+            font-size: 13px;
+            color: #00d9ff;
+            margin-top: 10px;
+            border-left: 3px solid #667eea;
+            display: none;
+        }
+
+        .current-path-indicator .path-label {
+            color: #aaa;
+            margin-right: 8px;
+        }
+
+        .current-path-indicator .path-value {
+            font-weight: 600;
+            color: #00d9ff;
+        }
+
+        .content {
+            flex: 1;
+            padding: 30px;
+            overflow-y: auto;
+        }
+
+        .tab-content {
+            display: none;
+        }
+
+        .tab-content.active {
+            display: block;
+            animation: fadeIn 0.3s;
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        /* Cards */
+        .card {
+            background: #16213e;
+            border-radius: 12px;
+            padding: 25px;
+            margin-bottom: 20px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.3);
+        }
+
+        .card h3 {
+            color: #00d9ff;
+            margin-bottom: 15px;
+            font-size: 18px;
+        }
+
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 20px;
+            margin-bottom: 30px;
+        }
+
+        .stat-card {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            padding: 20px;
+            border-radius: 12px;
+            text-align: center;
+        }
+
+        .stat-card .value {
+            font-size: 32px;
+            font-weight: bold;
+            margin: 10px 0;
+        }
+
+        .stat-card .label {
+            font-size: 14px;
+            opacity: 0.9;
+        }
+
+        /* Buttons */
+        .btn {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            border: none;
+            padding: 12px 24px;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 14px;
+            font-weight: 600;
+            transition: all 0.3s;
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 6px 20px rgba(102, 126, 234, 0.4);
+        }
+
+        .btn:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+
+        .btn-danger {
+            background: linear-gradient(135deg, #ff6b6b 0%, #ee5a6f 100%);
+        }
+
+        .btn-success {
+            background: linear-gradient(135deg, #11998e 0%, #38ef7d 100%);
+        }
+
+        .btn-secondary {
+            background: #0f3460;
+        }
+
+        /* Input */
+        .input-group {
+            margin-bottom: 20px;
+        }
+
+        .input-group label {
+            display: block;
+            margin-bottom: 8px;
+            color: #00d9ff;
+            font-weight: 600;
+        }
+
+        .input-group input,
+        .input-group select {
+            width: 100%;
+            padding: 12px;
+            border: 1px solid #0f3460;
+            border-radius: 8px;
+            background: #0f3460;
+            color: white;
+            font-size: 14px;
+        }
+
+        .input-group input:focus,
+        .input-group select:focus {
+            outline: none;
+            border-color: #667eea;
+        }
+
+        /* Slider */
+        .slider-container {
+            margin: 20px 0;
+        }
+
+        .slider-container label {
+            display: block;
+            margin-bottom: 8px;
+            color: #00d9ff;
+            font-weight: 600;
+        }
+
+        .slider-value {
+            display: inline-block;
+            background: #667eea;
+            color: white;
+            padding: 4px 12px;
+            border-radius: 12px;
+            font-size: 14px;
+            margin-left: 10px;
+            font-weight: 600;
+        }
+
+        .slider {
+            width: 100%;
+            height: 8px;
+            border-radius: 4px;
+            background: #0f3460;
+            outline: none;
+            -webkit-appearance: none;
+            margin-top: 10px;
+        }
+
+        .slider::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 20px;
+            height: 20px;
+            border-radius: 50%;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            cursor: pointer;
+            box-shadow: 0 2px 6px rgba(0,0,0,0.3);
+        }
+
+        .slider::-moz-range-thumb {
+            width: 20px;
+            height: 20px;
+            border-radius: 50%;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            cursor: pointer;
+            box-shadow: 0 2px 6px rgba(0,0,0,0.3);
+            border: none;
+        }
+
+        /* File List */
+        .file-list {
+            max-height: 400px;
+            overflow-y: auto;
+        }
+
+        .file-item {
+            background: #0f3460;
+            padding: 15px;
+            margin-bottom: 10px;
+            border-radius: 8px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .file-item:hover {
+            background: #1a4d7a;
+        }
+
+        .file-info {
+            flex: 1;
+        }
+
+        .file-path {
+            color: #00d9ff;
+            font-weight: 600;
+            margin-bottom: 5px;
+        }
+
+        .file-meta {
+            font-size: 12px;
+            color: #aaa;
+        }
+
+        /* Tree View */
+        .tree {
+            margin-top: 20px;
+        }
+
+        .tree-item {
+            margin-left: 20px;
+            margin-bottom: 5px;
+        }
+
+        .tree-folder {
+            cursor: pointer;
+            padding: 8px;
+            border-radius: 4px;
+            transition: background 0.2s;
+            user-select: none;
+        }
+
+        .tree-folder:hover {
+            background: #0f3460;
+        }
+
+        .tree-folder-icon {
+            display: inline-block;
+            width: 16px;
+            margin-right: 5px;
+            transition: transform 0.2s;
+        }
+
+        .tree-folder.expanded .tree-folder-icon {
+            transform: rotate(90deg);
+        }
+
+        .tree-children {
+            display: none;
+            margin-left: 20px;
+        }
+
+        .tree-folder.expanded + .tree-children {
+            display: block;
+        }
+
+        .tree-file {
+            padding: 6px 8px;
+            margin-left: 20px;
+            color: #aaa;
+            font-size: 14px;
+        }
+
+        .tree-file-icon {
+            margin-right: 5px;
+            color: #667eea;
+        }
+
+        /* Loading */
+        .loading {
+            display: none;
+            text-align: center;
+            padding: 40px;
+        }
+
+        .loading.active {
+            display: block;
+        }
+
+        .spinner {
+            border: 4px solid #0f3460;
+            border-top: 4px solid #00d9ff;
+            border-radius: 50%;
+            width: 50px;
+            height: 50px;
+            animation: spin 1s linear infinite;
+            margin: 0 auto 20px;
+        }
+
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+
+        /* Alert */
+        .alert {
+            padding: 15px 20px;
+            border-radius: 8px;
+            margin-bottom: 20px;
+            display: none;
+        }
+
+        .alert.active {
+            display: block;
+        }
+
+        .alert.success {
+            background: rgba(56, 239, 125, 0.2);
+            border-left: 4px solid #38ef7d;
+            color: #38ef7d;
+        }
+
+        .alert.error {
+            background: rgba(255, 107, 107, 0.2);
+            border-left: 4px solid #ff6b6b;
+            color: #ff6b6b;
+        }
+
+        .alert.info {
+            background: rgba(0, 217, 255, 0.2);
+            border-left: 4px solid #00d9ff;
+            color: #00d9ff;
+        }
+
+        /* Group List */
+        .group-item {
+            background: #0f3460;
+            padding: 20px;
+            margin-bottom: 15px;
+            border-radius: 12px;
+            border-left: 4px solid #667eea;
+        }
+
+        .group-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 15px;
+        }
+
+        .group-stats {
+            display: flex;
+            gap: 30px;
+            font-size: 14px;
+            color: #aaa;
+        }
+
+        .group-files {
+            margin-top: 15px;
+            padding-top: 15px;
+            border-top: 1px solid #1a4d7a;
+        }
+
+        /* Checkbox Grid */
+        .checkbox-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+            gap: 15px;
+            margin: 20px 0;
+        }
+
+        .checkbox-item {
+            background: #0f3460;
+            padding: 15px;
+            border-radius: 8px;
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            cursor: pointer;
+            transition: all 0.2s;
+            border: 2px solid transparent;
+        }
+
+        .checkbox-item:hover {
+            background: #1a4d7a;
+            border-color: #667eea;
+        }
+
+        .checkbox-item input[type="checkbox"] {
+            width: 20px;
+            height: 20px;
+            cursor: pointer;
+        }
+
+        .checkbox-item label {
+            cursor: pointer;
+            color: #eee;
+            font-weight: 500;
+            margin: 0;
+        }
+
+        /* Scrollbar */
+        ::-webkit-scrollbar {
+            width: 8px;
+        }
+
+        ::-webkit-scrollbar-track {
+            background: #0f3460;
+        }
+
+        ::-webkit-scrollbar-thumb {
+            background: #667eea;
+            border-radius: 4px;
+        }
+
+        ::-webkit-scrollbar-thumb:hover {
+            background: #764ba2;
+        }
+
+        .btn-group {
+            display: flex;
+            gap: 10px;
+            flex-wrap: wrap;
+        }
+
+        .status-badge {
+            display: inline-block;
+            padding: 4px 12px;
+            border-radius: 12px;
+            font-size: 12px;
+            font-weight: 600;
+        }
+
+        .status-success {
+            background: rgba(56, 239, 125, 0.2);
+            color: #38ef7d;
+        }
+
+        .status-warning {
+            background: rgba(255, 193, 7, 0.2);
+            color: #ffc107;
+        }
+
+        .status-error {
+            background: rgba(255, 107, 107, 0.2);
+            color: #ff6b6b;
+        }
+
+        .success-message {
+            background: rgba(56, 239, 125, 0.2);
+            border-left: 4px solid #38ef7d;
+            color: #38ef7d;
+            padding: 15px 20px;
+            border-radius: 8px;
+            font-weight: 600;
+        }
+
+        .progress-bar {
+            width: 100%;
+            height: 8px;
+            background: #0f3460;
+            border-radius: 4px;
+            overflow: hidden;
+            margin: 15px 0;
+        }
+
+        .progress-fill {
+            height: 100%;
+            background: linear-gradient(90deg, #667eea 0%, #764ba2 100%);
+            transition: width 0.3s;
+        }
+
+        /* Estilos para tablas mejoradas */
+        .table-container {
+            overflow-x: auto;
+            margin-top: 20px;
+        }
+
+        .table-container table {
+            width: 100%;
+            border-collapse: separate;
+            border-spacing: 0;
+            background: #0f3460;
+            border-radius: 8px;
+            overflow: hidden;
+        }
+
+        .table-container th,
+        .table-container td {
+            padding: 15px 20px;
+            text-align: center;
+            border-bottom: 1px solid #1a4d7a;
+        }
+
+        .table-container thead {
+            background: #16213e;
+        }
+
+        .table-container th {
+            color: #00d9ff;
+            font-weight: 600;
+            text-transform: uppercase;
+            font-size: 12px;
+            letter-spacing: 0.5px;
+        }
+
+        .table-container tbody tr:hover {
+            background: #1a4d7a;
+        }
+
+        .table-container tbody tr:last-child td {
+            border-bottom: none;
+        }
+    </style>
+</head>
+<body>
+    <div class="app-container">
+        <!-- Sidebar -->
+        <div class="sidebar">
+            <div class="logo">
+                <img src="icono_interno.png" alt="TRUST Lab Cleaner" class="logo__image">
+                <h1>TRUST Lab<br>Cleaner</h1>
+                <div style="font-size: 12px; color: #666;">v1.0.0</div>
+            </div>
+
+            <div class="nav-menu">
+                <div class="nav-item active" onclick="switchTab('dashboard')">
+                    <span class="icon">📊</span>
+                    <span>Dashboard</span>
+                </div>
+                <div class="nav-item" onclick="switchTab('scanner')">
+                    <span class="icon">🔍</span>
+                    <span>Escanear</span>
+                </div>
+                <div class="nav-item" onclick="switchTab('duplicates')">
+                    <span class="icon">📑</span>
+                    <span>Duplicados</span>
+                </div>
+                <div class="nav-item" onclick="switchTab('similar')">
+                    <span class="icon">🎨</span>
+                    <span>Similares</span>
+                </div>
+                <div class="nav-item" onclick="switchTab('analytics')">
+                    <span class="icon">📊</span>
+                    <span>Analytics</span>
+                </div>
+                <div class="nav-item" onclick="switchTab('search')">
+                    <span class="icon">🔎</span>
+                    <span>Búsqueda</span>
+                </div>
+                <div class="nav-item" onclick="switchTab('compression')">
+                    <span class="icon">📦</span>
+                    <span>Compresión</span>
+                </div>
+                <div class="nav-item" onclick="switchTab('batch')">
+                    <span class="icon">⚡</span>
+                    <span>Acciones Lote</span>
+                </div>
+                <div class="nav-item" onclick="switchTab('usage')">
+                    <span class="icon">📈</span>
+                    <span>Análisis Uso</span>
+                </div>
+                <div class="nav-item" onclick="switchTab('cleaner')">
+                    <span class="icon">🗑</span>
+                    <span>Limpieza</span>
+                </div>
+                <div class="nav-item" onclick="switchTab('quarantine')">
+                    <span class="icon">🛡</span>
+                    <span>Cuarentena</span>
+                </div>
+                <div class="nav-item" onclick="switchTab('settings')">
+                    <span class="icon">⚙</span>
+                    <span>Configuración</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Main Content -->
+        <div class="main-content">
+            <div class="header">
+                <div style="flex: 1;">
+                    <h2 id="page-title">Dashboard</h2>
+                    <div id="current-path-indicator" class="current-path-indicator">
+                        <span class="path-label">📂 Trabajando en:</span>
+                        <span class="path-value" id="current-path-value"></span>
+                    </div>
+                </div>
+                <div class="system-info">
+                    <span>💻 <span id="header-os">Cargando...</span></span>
+                    <span>🖥 <span id="header-hostname">Cargando...</span></span>
+                </div>
+            </div>
+
+            <div class="content">
+                <!-- Dashboard Tab -->
+                <div id="tab-dashboard" class="tab-content active">
+                    <div class="stats-grid">
+                        <div class="stat-card">
+                            <div class="label">Archivos Escaneados</div>
+                            <div class="value" id="stat-files">0</div>
+                        </div>
+                        <div class="stat-card">
+                            <div class="label">Tamaño Total</div>
+                            <div class="value" id="stat-size">0 B</div>
+                        </div>
+                        <div class="stat-card">
+                            <div class="label">Duplicados</div>
+                            <div class="value" id="stat-duplicates">0</div>
+                        </div>
+                        <div class="stat-card">
+                            <div class="label">Ahorro Potencial</div>
+                            <div class="value" id="stat-savings">0 B</div>
+                        </div>
+                    </div>
+
+                    <div class="card">
+                        <h3>Información del Sistema</h3>
+                        <div style="display: grid; grid-template-columns: repeat(2, 1fr); gap: 15px;">
+                            <div>
+                                <strong>Sistema Operativo:</strong><br>
+                                <span id="info-os" style="color: #aaa;">Cargando...</span>
+                            </div>
+                            <div>
+                                <strong>Hostname:</strong><br>
+                                <span id="info-hostname" style="color: #aaa;">Cargando...</span>
+                            </div>
+                            <div>
+                                <strong>Versión:</strong><br>
+                                <span id="info-version" style="color: #aaa;">Cargando...</span>
+                            </div>
+                            <div>
+                                <strong>Último Escaneo:</strong><br>
+                                <span id="info-last-scan" style="color: #aaa;">Nunca</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="card">
+                        <h3>Inicio Rápido</h3>
+                        <p style="color: #aaa; margin-bottom: 20px;">Comienza escaneando un directorio para analizar archivos duplicados y basura.</p>
+                        <button class="btn" onclick="switchTab('scanner')">
+                            🔍 Comenzar Escaneo
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Scanner Tab -->
+                <div id="tab-scanner" class="tab-content">
+                    <div class="card">
+                        <h3>Escanear Directorio</h3>
+                        <div id="scanner-alert" class="alert"></div>
+
+                        <div class="input-group">
+                            <label>Ruta a Escanear</label>
+                            <div style="display: flex; gap: 10px;">
+                                <input type="text" id="scan-path" placeholder="C:\Users\Villa\Documents" style="flex: 1;">
+                                <button class="btn btn-secondary" onclick="selectFolder('scan-path')" style="padding: 12px 20px;">
+                                    📁 Seleccionar Carpeta
+                                </button>
+                            </div>
+                        </div>
+
+                        <button class="btn" id="btn-scan" onclick="startScan()">
+                            🔍 Iniciar Escaneo
+                        </button>
+
+                        <div id="scan-loading" class="loading">
+                            <div class="spinner"></div>
+                            <p>Escaneando archivos...</p>
+                        </div>
+
+                        <div id="scan-results" style="display: none; margin-top: 30px;">
+                            <div class="success-message">
+                                ✅ Escaneo Completado
+                            </div>
+                            <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 15px; margin-top: 20px;">
+                                <div style="text-align: center;">
+                                    <div style="font-size: 24px; font-weight: bold; color: #00d9ff;" id="scan-files-count">0</div>
+                                    <div style="color: #aaa;">Archivos Encontrados</div>
+                                </div>
+                                <div style="text-align: center;">
+                                    <div style="font-size: 24px; font-weight: bold; color: #00d9ff;" id="scan-total-size">0 B</div>
+                                    <div style="color: #aaa;">Tamaño Total</div>
+                                </div>
+                                <div style="text-align: center;">
+                                    <div style="font-size: 24px; font-weight: bold; color: #00d9ff;" id="scan-duration">0s</div>
+                                    <div style="color: #aaa;">Duración</div>
+                                </div>
+                            </div>
+
+                            <!-- Tree View -->
+                            <div id="file-tree" class="tree" style="margin-top: 30px;"></div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Duplicates Tab -->
+                <div id="tab-duplicates" class="tab-content">
+                    <div class="card">
+                        <h3>Buscar Archivos Duplicados</h3>
+                        <div id="duplicates-alert" class="alert"></div>
+
+                        <div class="input-group">
+                            <label>Ruta a Analizar</label>
+                            <div style="display: flex; gap: 10px;">
+                                <input type="text" id="duplicates-path" placeholder="C:\Users\Villa\Documents" style="flex: 1;">
+                                <button class="btn btn-secondary" onclick="selectFolder('duplicates-path')" style="padding: 12px 20px;">
+                                    📁 Seleccionar Carpeta
+                                </button>
+                            </div>
+                        </div>
+
+                        <div class="slider-container">
+                            <label>
+                                Tamaño Mínimo
+                                <span class="slider-value" id="dup-size-display">1 MB</span>
+                            </label>
+                            <input type="range" class="slider" id="duplicates-min-size" min="1" max="500" value="1"
+                                   oninput="document.getElementById('dup-size-display').textContent = this.value + ' MB'">
+                        </div>
+
+                        <button class="btn" id="btn-find-duplicates" onclick="findDuplicates()">
+                            📑 Buscar Duplicados
+                        </button>
+
+                        <div id="duplicates-loading" class="loading">
+                            <div class="spinner"></div>
+                            <p>Analizando archivos duplicados...</p>
+                        </div>
+
+                        <div id="duplicates-results" style="margin-top: 30px;"></div>
+                    </div>
+                </div>
+
+                <!-- Similar Tab -->
+                <div id="tab-similar" class="tab-content">
+                    <div class="card">
+                        <h3>Buscar Archivos Similares</h3>
+                        <div id="similar-alert" class="alert"></div>
+
+                        <div class="input-group">
+                            <label>Tipo de Búsqueda</label>
+                            <select id="similar-type">
+                                <option value="documents">Documentos Similares</option>
+                                <option value="images">Imágenes Similares</option>
+                                <option value="videos">Videos Similares</option>
+                                <option value="audio">Audio/Música Similar</option>
+                            </select>
+                        </div>
+
+                        <div class="input-group">
+                            <label>Ruta a Analizar</label>
+                            <div style="display: flex; gap: 10px;">
+                                <input type="text" id="similar-path" placeholder="C:\Users\Villa\Documents" style="flex: 1;">
+                                <button class="btn btn-secondary" onclick="selectFolder('similar-path')" style="padding: 12px 20px;">
+                                    📁 Seleccionar Carpeta
+                                </button>
+                            </div>
+                        </div>
+
+                        <div class="slider-container">
+                            <label>
+                                Umbral de Similitud
+                                <span class="slider-value" id="sim-threshold-display">80%</span>
+                            </label>
+                            <input type="range" class="slider" id="similar-threshold" min="50" max="100" value="80"
+                                   oninput="document.getElementById('sim-threshold-display').textContent = this.value + '%'">
+                        </div>
+
+                        <button class="btn" id="btn-find-similar" onclick="findSimilar()">
+                            🎨 Buscar Similares
+                        </button>
+
+                        <div id="similar-loading" class="loading">
+                            <div class="spinner"></div>
+                            <p>Analizando archivos similares...</p>
+                        </div>
+
+                        <div id="similar-results" style="margin-top: 30px;"></div>
+                    </div>
+                </div>
+
+                <!-- Analytics Tab -->
+                <div id="tab-analytics" class="tab-content">
+                    <div class="card">
+                        <h3>Análisis Visual</h3>
+                        <button class="btn" onclick="loadAnalytics()">
+                            📊 Generar Análisis
+                        </button>
+
+                        <div id="analytics-loading" class="loading">
+                            <div class="spinner"></div>
+                            <p>Generando análisis...</p>
+                        </div>
+
+                        <div id="analytics-results" style="margin-top: 30px;">
+                            <div id="file-types-chart"></div>
+                            <div id="directory-usage-chart" style="margin-top: 30px;"></div>
+                            <div id="timeline-chart" style="margin-top: 30px;"></div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Advanced Search Tab -->
+                <div id="tab-search" class="tab-content">
+                    <div class="card">
+                        <h3>Búsqueda Avanzada</h3>
+                        <div id="search-alert" class="alert"></div>
+
+                        <div class="input-group">
+                            <label>Extensiones (separadas por coma)</label>
+                            <input type="text" id="search-extensions" placeholder="pdf,docx,jpg">
+                        </div>
+
+                        <div class="input-group">
+                            <label>Categoría MIME</label>
+                            <select id="search-mime">
+                                <option value="">Todas</option>
+                                <option value="image">Imágenes</option>
+                                <option value="video">Videos</option>
+                                <option value="audio">Audio</option>
+                                <option value="document">Documentos</option>
+                                <option value="archive">Archivos</option>
+                                <option value="code">Código</option>
+                            </select>
+                        </div>
+
+                        <div class="input-group">
+                            <label>Tamaño Mínimo (MB)</label>
+                            <input type="number" id="search-size-min" placeholder="0">
+                        </div>
+
+                        <div class="input-group">
+                            <label>Tamaño Máximo (MB)</label>
+                            <input type="number" id="search-size-max" placeholder="1000">
+                        </div>
+
+                        <div class="input-group">
+                            <label>Patrón de Nombre (Regex)</label>
+                            <input type="text" id="search-name-pattern" placeholder=".*\\.tmp$">
+                        </div>
+
+                        <div class="btn-group">
+                            <button class="btn" onclick="performAdvancedSearch()">
+                                🔎 Buscar
+                            </button>
+                        </div>
+
+                        <div style="margin-top: 20px; padding-top: 20px; border-top: 1px solid #0f3460;">
+                            <h4 style="color: #00d9ff; margin-bottom: 15px;">Acciones Rápidas de Similitud</h4>
+                            <p style="color: #888; font-size: 13px; margin-bottom: 15px;">
+                                Buscar archivos similares en el directorio escaneado actual
+                            </p>
+                            <div class="btn-group">
+                                <button class="btn btn-secondary" onclick="quickFindSimilar('documents')" title="Buscar documentos similares">
+                                    📄 Documentos Similares
+                                </button>
+                                <button class="btn btn-secondary" onclick="quickFindSimilar('images')" title="Buscar imágenes similares">
+                                    🖼️ Imágenes Similares
+                                </button>
+                                <button class="btn btn-secondary" onclick="quickFindSimilar('audio')" title="Buscar audio similar">
+                                    🎵 Audio Similar
+                                </button>
+                            </div>
+                        </div>
+
+                        <div id="search-loading" class="loading">
+                            <div class="spinner"></div>
+                            <p>Buscando...</p>
+                        </div>
+
+                        <div id="search-results" style="margin-top: 30px;"></div>
+                    </div>
+                </div>
+
+                <!-- Compression Tab -->
+                <div id="tab-compression" class="tab-content">
+                    <div class="card">
+                        <h3>📦 Análisis de Compresión</h3>
+                        <p style="color: #888; margin-bottom: 20px;">Identifica archivos candidatos para compresión y ahorra espacio</p>
+
+                        <div class="input-group">
+                            <label>Tamaño mínimo (MB)</label>
+                            <input type="number" id="comp-min-size" value="1" min="0" step="0.1">
+                        </div>
+
+                        <div class="input-group">
+                            <label>Días sin modificar</label>
+                            <input type="number" id="comp-min-days" value="90" min="0">
+                        </div>
+
+                        <div class="input-group">
+                            <label>Ahorro mínimo (%)</label>
+                            <input type="number" id="comp-min-savings" value="20" min="0" max="100">
+                        </div>
+
+                        <button class="btn" onclick="analyzeCompression()">🔍 Analizar Candidatos</button>
+
+                        <div id="compression-results" style="margin-top: 30px;"></div>
+                    </div>
+                </div>
+
+                <!-- Batch Operations Tab -->
+                <div id="tab-batch" class="tab-content">
+                    <div class="card">
+                        <h3>⚡ Operaciones en Lote</h3>
+                        <div id="batch-alert" class="alert"></div>
+                        <p style="color: #888; margin-bottom: 20px;">Aplica operaciones masivas a múltiples archivos del último escaneo</p>
+
+                        <div class="input-group">
+                            <label>Tipo de Operación</label>
+                            <select id="batch-operation-type" onchange="updateBatchOperationParams()">
+                                <option value="rename">Renombrar</option>
+                                <option value="move">Mover</option>
+                                <option value="compress">Comprimir</option>
+                                <option value="delete">Eliminar</option>
+                            </select>
+                        </div>
+
+                        <div id="batch-operation-params" style="margin-top: 20px;"></div>
+
+                        <div class="input-group">
+                            <label>Filtro de archivos (opcional)</label>
+                            <input type="text" id="batch-filter" placeholder="*.txt, *.log, etc (deja vacío para todos)">
+                        </div>
+
+                        <div class="input-group">
+                            <label>Número máximo de archivos</label>
+                            <input type="number" id="batch-limit" value="100" min="1" max="1000">
+                        </div>
+
+                        <div class="checkbox-item" style="margin: 20px 0;">
+                            <input type="checkbox" id="batch-dry-run" checked>
+                            <label for="batch-dry-run">Modo prueba (no aplicar cambios reales)</label>
+                        </div>
+
+                        <div class="btn-group">
+                            <button class="btn" onclick="executeBatchOperation()">▶ Ejecutar Operación</button>
+                            <button class="btn btn-secondary" onclick="previewBatchOperation()">👁 Vista Previa</button>
+                        </div>
+
+                        <div id="batch-loading" class="loading">
+                            <div class="spinner"></div>
+                            <p>Ejecutando operación...</p>
+                        </div>
+
+                        <div id="batch-results" style="margin-top: 30px;"></div>
+                    </div>
+                </div>
+
+                <!-- Usage Analysis Tab -->
+                <div id="tab-usage" class="tab-content">
+                    <div class="card">
+                        <h3>📈 Análisis de Uso</h3>
+                        <p style="color: #888; margin-bottom: 20px;">Identifica archivos sin uso y candidatos para archivar</p>
+
+                        <div class="input-group">
+                            <label>Días sin acceso (umbral)</label>
+                            <input type="number" id="usage-days-threshold" value="180" min="0">
+                        </div>
+
+                        <div class="input-group">
+                            <label>Tamaño mínimo para archivar (MB)</label>
+                            <input type="number" id="usage-min-size" value="10" min="0" step="0.1">
+                        </div>
+
+                        <div class="input-group">
+                            <label>Máximo de resultados</label>
+                            <input type="number" id="usage-limit" value="100" min="1" max="1000">
+                        </div>
+
+                        <button class="btn" onclick="analyzeUsage()">📊 Generar Análisis</button>
+
+                        <div id="usage-results" style="margin-top: 30px;"></div>
+                    </div>
+                </div>
+
+                <!-- Cleaner Tab -->
+                <div id="tab-cleaner" class="tab-content">
+                    <div class="card">
+                        <h3>Limpiar Archivos Basura</h3>
+                        <div id="cleaner-alert" class="alert"></div>
+
+                        <div class="input-group">
+                            <label>Categorías a Limpiar</label>
+                            <div class="checkbox-grid">
+                                <div class="checkbox-item">
+                                    <input type="checkbox" id="cat-browser" class="clean-category" value="browser_cache" checked>
+                                    <label for="cat-browser">🌐 Cache de Navegadores</label>
+                                </div>
+                                <div class="checkbox-item">
+                                    <input type="checkbox" id="cat-temp" class="clean-category" value="temp_files" checked>
+                                    <label for="cat-temp">📄 Archivos Temporales</label>
+                                </div>
+                                <div class="checkbox-item">
+                                    <input type="checkbox" id="cat-thumb" class="clean-category" value="thumbnails" checked>
+                                    <label for="cat-thumb">🖼 Miniaturas</label>
+                                </div>
+                                <div class="checkbox-item">
+                                    <input type="checkbox" id="cat-logs" class="clean-category" value="old_logs" checked>
+                                    <label for="cat-logs">📋 Logs Antiguos</label>
+                                </div>
+                                <div class="checkbox-item">
+                                    <input type="checkbox" id="cat-downloads" class="clean-category" value="downloads">
+                                    <label for="cat-downloads">⬇ Descargas Antiguas</label>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="slider-container">
+                            <label>
+                                Antigüedad Mínima
+                                <span class="slider-value" id="clean-age-display">30 días</span>
+                            </label>
+                            <input type="range" class="slider" id="clean-min-age" min="1" max="180" value="30"
+                                   oninput="document.getElementById('clean-age-display').textContent = this.value + ' días'">
+                        </div>
+
+                        <div class="btn-group">
+                            <button class="btn btn-secondary" id="btn-preview-clean" onclick="previewCleaning()">
+                                👁 Vista Previa
+                            </button>
+                            <button class="btn btn-danger" id="btn-execute-clean" onclick="executeCleaning(false)" disabled>
+                                🗑 Limpiar Archivos
+                            </button>
+                        </div>
+
+                        <div id="cleaner-loading" class="loading">
+                            <div class="spinner"></div>
+                            <p>Analizando archivos para limpiar...</p>
+                        </div>
+
+                        <div id="cleaner-results" style="margin-top: 30px;"></div>
+                    </div>
+                </div>
+
+                <!-- Quarantine Tab -->
+                <div id="tab-quarantine" class="tab-content">
+                    <div class="card">
+                        <h3>Archivos en Cuarentena</h3>
+                        <div id="quarantine-alert" class="alert"></div>
+
+                        <div class="btn-group" style="margin-bottom: 20px;">
+                            <button class="btn" onclick="loadQuarantineEntries()">
+                                🔄 Actualizar
+                            </button>
+                            <button class="btn btn-danger" onclick="purgeQuarantine()">
+                                🗑 Purgar Antiguos
+                            </button>
+                        </div>
+
+                        <div id="quarantine-loading" class="loading">
+                            <div class="spinner"></div>
+                            <p>Cargando entradas en cuarentena...</p>
+                        </div>
+
+                        <div id="quarantine-results"></div>
+                    </div>
+                </div>
+
+                <!-- Settings Tab -->
+                <div id="tab-settings" class="tab-content">
+                    <div class="card">
+                        <h3>Configuración General</h3>
+                        <div id="settings-alert" class="alert"></div>
+
+                        <div class="slider-container">
+                            <label>
+                                Tamaño Mínimo para Duplicados
+                                <span class="slider-value" id="settings-size-display">10 MB</span>
+                            </label>
+                            <input type="range" class="slider" id="settings-min-size" min="1" max="500" value="10"
+                                   oninput="document.getElementById('settings-size-display').textContent = this.value + ' MB'">
+                        </div>
+
+                        <div class="slider-container">
+                            <label>
+                                Días para Auto-Purga de Cuarentena
+                                <span class="slider-value" id="settings-days-display">30 días</span>
+                            </label>
+                            <input type="range" class="slider" id="settings-purge-days" min="1" max="180" value="30"
+                                   oninput="document.getElementById('settings-days-display').textContent = this.value + ' días'">
+                        </div>
+
+                        <div class="checkbox-grid" style="margin-top: 20px;">
+                            <div class="checkbox-item">
+                                <input type="checkbox" id="settings-auto-quarantine">
+                                <label for="settings-auto-quarantine">Mover a cuarentena automáticamente</label>
+                            </div>
+                            <div class="checkbox-item">
+                                <input type="checkbox" id="settings-verify-restore" checked>
+                                <label for="settings-verify-restore">Verificar integridad al restaurar</label>
+                            </div>
+                        </div>
+
+                        <button class="btn btn-success" onclick="saveSettings()" style="margin-top: 20px;">
+                            💾 Guardar Configuración
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let tauriReady = false;
+        let tauriInvoke = null;
+        let tauriDialog = null;
+
+        async function waitForTauri() {
+            console.log('[waitForTauri] Starting...');
+            return new Promise((resolve) => {
+                if (window.__TAURI__?.tauri && window.__TAURI__?.dialog) {
+                    console.log('[waitForTauri] Tauri API already available!');
+                    tauriReady = true;
+                    tauriInvoke = window.__TAURI__.tauri.invoke;
+                    tauriDialog = window.__TAURI__.dialog;
+                    resolve();
+                    return;
+                }
+
+                console.log('[waitForTauri] Waiting for Tauri API...');
+                const checkInterval = setInterval(() => {
+                    if (window.__TAURI__?.tauri && window.__TAURI__?.dialog) {
+                        console.log('[waitForTauri] Tauri API now available!');
+                        clearInterval(checkInterval);
+                        tauriReady = true;
+                        tauriInvoke = window.__TAURI__.tauri.invoke;
+                        tauriDialog = window.__TAURI__.dialog;
+                        resolve();
+                    }
+                }, 50);
+
+                setTimeout(() => {
+                    clearInterval(checkInterval);
+                    if (!tauriReady) {
+                        console.error('[waitForTauri] ERROR: Tauri API not available after 5 seconds');
+                        alert('ERROR: Tauri API no está disponible. La aplicación no puede funcionar correctamente.');
+                        resolve();
+                    }
+                }, 5000);
+            });
+        }
+
+        async function invoke(command, payload) {
+            if (!tauriReady) {
+                await waitForTauri();
+            }
+            if (!tauriInvoke) {
+                throw new Error('Tauri API no está disponible');
+            }
+            return tauriInvoke(command, payload);
+        }
+
+        async function selectFolder(inputId) {
+            if (!tauriReady) {
+                await waitForTauri();
+            }
+
+            if (!tauriDialog) {
+                alert('El diálogo de archivos no está disponible');
+                return;
+            }
+
+            try {
+                const selected = await tauriDialog.open({
+                    directory: true,
+                    multiple: false,
+                    title: 'Seleccionar Carpeta'
+                });
+
+                if (selected) {
+                    document.getElementById(inputId).value = selected;
+                }
+            } catch (error) {
+                console.error('Error selecting folder:', error);
+                alert('Error al seleccionar carpeta: ' + error);
+            }
+        }
+
+        function switchTab(tabName) {
+            document.querySelectorAll('.nav-item').forEach(item => item.classList.remove('active'));
+            event.currentTarget.classList.add('active');
+
+            document.querySelectorAll('.tab-content').forEach(tab => tab.classList.remove('active'));
+            document.getElementById(`tab-${tabName}`).classList.add('active');
+
+            const titles = {
+                dashboard: 'Dashboard',
+                scanner: 'Escanear Directorio',
+                duplicates: 'Archivos Duplicados',
+                similar: 'Archivos Similares',
+                analytics: 'Análisis Visual',
+                search: 'Búsqueda Avanzada',
+                cleaner: 'Limpiar Sistema',
+                quarantine: 'Cuarentena',
+                settings: 'Configuración'
+            };
+            document.getElementById('page-title').textContent = titles[tabName] || tabName;
+
+            if (tabName === 'quarantine') {
+                loadQuarantineEntries();
+            } else if (tabName === 'settings') {
+                loadSettings();
+            }
+        }
+
+        function showAlert(containerId, message, type = 'info') {
+            const alert = document.getElementById(containerId);
+            alert.textContent = message;
+            alert.className = `alert ${type} active`;
+            setTimeout(() => {
+                alert.classList.remove('active');
+            }, 5000);
+        }
+
+        function updateCurrentPath(path) {
+            const indicator = document.getElementById('current-path-indicator');
+            const pathValue = document.getElementById('current-path-value');
+            if (path && path.trim()) {
+                pathValue.textContent = path;
+                indicator.style.display = 'block';
+            } else {
+                indicator.style.display = 'none';
+            }
+        }
+
+        async function loadSystemInfo() {
+            console.log('[loadSystemInfo] Starting...');
+            try {
+                console.log('[loadSystemInfo] Calling invoke...');
+                const info = await invoke('get_system_info');
+                console.log('[loadSystemInfo] Received info:', info);
+                document.getElementById('info-os').textContent = info.os.toUpperCase();
+                document.getElementById('info-hostname').textContent = info.hostname;
+                document.getElementById('info-version').textContent = 'v' + info.version;
+                document.getElementById('header-os').textContent = info.os.toUpperCase();
+                document.getElementById('header-hostname').textContent = info.hostname;
+                console.log('[loadSystemInfo] Success!');
+            } catch (error) {
+                console.error('[loadSystemInfo] ERROR:', error);
+                // Show error to user
+                alert('Error loading system info: ' + error.message);
+            }
+        }
+
+        async function loadStats() {
+            try {
+                const stats = await invoke('get_stats');
+                document.getElementById('stat-files').textContent = stats.total_files.toLocaleString();
+                document.getElementById('stat-size').textContent = stats.total_size_human;
+                document.getElementById('stat-duplicates').textContent = stats.duplicate_groups;
+                document.getElementById('stat-savings').textContent = stats.potential_savings_human;
+
+                if (stats.last_scanned_at) {
+                    const date = new Date(stats.last_scanned_at);
+                    document.getElementById('info-last-scan').textContent = date.toLocaleString();
+                }
+            } catch (error) {
+                console.error('Error loading stats:', error);
+            }
+        }
+
+        function escapeHtml(value) {
+            if (!value) return '';
+            return value.replace(/[&<>"']/g, (match) => ({
+                '&': '&amp;',
+                '<': '&lt;',
+                '>': '&gt;',
+                '"': '&quot;',
+                "'": '&#39;'
+            }[match]));
+        }
+
+        function buildFileTree(root) {
+            if (!root) {
+                return '<p style="color: #aaa;">No se encontraron archivos para mostrar.</p>';
+            }
+
+            function renderNode(node, depth = 0) {
+                const indent = depth * 18;
+                const safeName = escapeHtml(node.name || '(sin nombre)');
+                const pathTitle = escapeHtml(node.path || safeName);
+                const meta = node.is_dir
+                    ? `${escapeHtml(node.size_human)} &bull; ${node.file_count.toLocaleString('es-ES')} elementos`
+                    : escapeHtml(node.size_human);
+
+                if (node.is_dir) {
+                    const id = 'folder-' + Math.random().toString(36).slice(2);
+                    const childrenHtml = (node.children || [])
+                        .map((child) => renderNode(child, depth + 1))
+                        .join('');
+                    const emptyPlaceholder = '<div class="tree-file" style="margin-left: ' + ((depth + 1) * 18) + 'px; color: #666;">Contenido resumido</div>';
+
+                    return `
+                        <div class="tree-folder${depth === 0 ? ' expanded' : ''}" title="${pathTitle}" style="margin-left: ${indent}px" onclick="toggleFolder('${id}')">
+                            <span class="tree-folder-icon">&#9654;</span>${safeName}
+                            <span style="margin-left: 8px; color: #8ab6ff; font-size: 12px;">${meta}</span>
+                        </div>
+                        <div class="tree-children${depth === 0 ? ' expanded' : ''}" id="${id}">
+                            ${childrenHtml || emptyPlaceholder}
+                        </div>
+                    `;
+                }
+
+                return `
+                    <div class="tree-file" title="${pathTitle}" style="margin-left: ${indent}px">
+                        <span class="tree-file-icon">&#128196;</span>${safeName}
+                        <span style="margin-left: 8px; color: #8ab6ff; font-size: 12px;">${meta}</span>
+                    </div>
+                `;
+            }
+
+            return `
+                <div style="max-height: 420px; overflow-y: auto; background: #0f3460; padding: 15px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.08);">
+                    ${renderNode(root, 0)}
+                </div>
+            `;
+        }
+
+        function toggleFolder(id) {
+            const element = document.getElementById(id);
+            if (!element) return;
+            const folder = element.previousElementSibling;
+            folder.classList.toggle('expanded');
+            element.classList.toggle('expanded');
+        }
+
+        async function startScan() {
+            const path = document.getElementById('scan-path').value;
+            if (!path.trim()) {
+                showAlert('scanner-alert', 'Por favor selecciona o ingresa una ruta válida', 'error');
+                return;
+            }
+
+            const btn = document.getElementById('btn-scan');
+            const loading = document.getElementById('scan-loading');
+            const results = document.getElementById('scan-results');
+            const treeDiv = document.getElementById('file-tree');
+
+            btn.disabled = true;
+            loading.classList.add('active');
+            results.style.display = 'none';
+            treeDiv.innerHTML = '';
+
+            try {
+                const result = await invoke('scan_directory', { request: { path, incremental: false } });
+
+                document.getElementById('scan-files-count').textContent = result.files_found.toLocaleString();
+                document.getElementById('scan-total-size').textContent = result.total_size_human;
+                document.getElementById('scan-duration').textContent = (result.duration_ms / 1000).toFixed(2) + 's';
+
+                if (result.tree) {
+                    treeDiv.innerHTML = '<h4 style="color: #00d9ff; margin-bottom: 15px;">Estructura de archivos — ' +
+                        result.files_found.toLocaleString('es-ES') +
+                        ' elementos</h4>' +
+                        buildFileTree(result.tree);
+                } else {
+                    treeDiv.innerHTML = '<p style="color: #aaa;">No se encontraron archivos para representar en la vista de árbol.</p>';
+                }
+
+                results.style.display = 'block';
+                showAlert('scanner-alert', `Escaneo completado: ${result.files_found} archivos encontrados`, 'success');
+
+                updateCurrentPath(path);
+                loadStats();
+            } catch (error) {
+                showAlert('scanner-alert', 'Error al escanear: ' + error, 'error');
+            } finally {
+                btn.disabled = false;
+                loading.classList.remove('active');
+            }
+        }
+
+        async function findDuplicates() {
+            const path = document.getElementById('duplicates-path').value;
+            const minSize = parseInt(document.getElementById('duplicates-min-size').value);
+
+            if (!path.trim()) {
+                showAlert('duplicates-alert', 'Por favor selecciona o ingresa una ruta válida', 'error');
+                return;
+            }
+
+            const btn = document.getElementById('btn-find-duplicates');
+            const loading = document.getElementById('duplicates-loading');
+            const resultsDiv = document.getElementById('duplicates-results');
+
+            btn.disabled = true;
+            loading.classList.add('active');
+            resultsDiv.innerHTML = '';
+
+            try {
+                const groups = await invoke('find_duplicates', {
+                    request: { path, min_size_mb: minSize }
+                });
+
+                if (groups.length === 0) {
+                    resultsDiv.innerHTML = '<p style="color: #aaa; text-align: center;">No se encontraron archivos duplicados.</p>';
+                } else {
+                    resultsDiv.innerHTML = `<h3>Se encontraron ${groups.length} grupos de duplicados</h3>`;
+                    groups.forEach((group, idx) => {
+                        resultsDiv.innerHTML += renderGroupItem(group, 'duplicate', idx);
+                    });
+                }
+                updateCurrentPath(path);
+                showAlert('duplicates-alert', `Se encontraron ${groups.length} grupos de duplicados`, 'success');
+                loadStats();
+            } catch (error) {
+                showAlert('duplicates-alert', 'Error al buscar duplicados: ' + error, 'error');
+            } finally {
+                btn.disabled = false;
+                loading.classList.remove('active');
+            }
+        }
+
+        async function findSimilar() {
+            const type = document.getElementById('similar-type').value;
+            const path = document.getElementById('similar-path').value;
+            const threshold = parseInt(document.getElementById('similar-threshold').value) / 100;
+
+            if (!path.trim()) {
+                showAlert('similar-alert', 'Por favor selecciona o ingresa una ruta válida', 'error');
+                return;
+            }
+
+            const btn = document.getElementById('btn-find-similar');
+            const loading = document.getElementById('similar-loading');
+            const resultsDiv = document.getElementById('similar-results');
+
+            btn.disabled = true;
+            loading.classList.add('active');
+            resultsDiv.innerHTML = '';
+
+            try {
+                let command;
+                let typeLabel;
+                if (type === 'documents') {
+                    command = 'find_similar_documents';
+                    typeLabel = 'documentos';
+                } else if (type === 'images') {
+                    command = 'find_similar_images';
+                    typeLabel = 'imágenes';
+                } else if (type === 'videos') {
+                    command = 'find_similar_videos';
+                    typeLabel = 'videos';
+                } else if (type === 'audio') {
+                    command = 'find_similar_audio';
+                    typeLabel = 'audio';
+                }
+
+                console.log('Buscando similares:', command, path, threshold);
+
+                const groups = await invoke(command, {
+                    request: { path, threshold }
+                }).catch(err => {
+                    // Capturar error inmediatamente para evitar crash
+                    console.error('Error en invoke:', err);
+                    throw err;
+                });
+
+                if (!groups || groups.length === 0) {
+                    resultsDiv.innerHTML = '<p style="color: #aaa; text-align: center;">No se encontraron archivos similares.</p>';
+                    showAlert('similar-alert', 'No se encontraron archivos similares', 'info');
+                } else {
+                    resultsDiv.innerHTML = `<h3>Se encontraron ${groups.length} grupos similares</h3>`;
+                    groups.forEach((group, idx) => {
+                        resultsDiv.innerHTML += renderGroupItem(group, 'similar', idx);
+                    });
+                    showAlert('similar-alert', `Se encontraron ${groups.length} grupos similares`, 'success');
+                }
+                updateCurrentPath(path);
+            } catch (error) {
+                console.error('Error completo:', error);
+                const errorMessage = error ? String(error) : 'Error desconocido';
+
+                // Manejar errores específicos
+                if (errorMessage.includes('temporarily disabled') || errorMessage.includes('Video similarity')) {
+                    resultsDiv.innerHTML = `
+                        <div style="background: rgba(255, 193, 7, 0.1); border-left: 4px solid #ffc107; padding: 20px; border-radius: 8px; margin-top: 20px;">
+                            <h4 style="color: #ffc107; margin-bottom: 10px;">⚠️ Funcionalidad Temporalmente Deshabilitada</h4>
+                            <p style="color: #aaa; margin-bottom: 10px;">La búsqueda de videos similares está temporalmente deshabilitada debido a configuración de FFmpeg.</p>
+                            <p style="color: #888; font-size: 13px;">Por favor, intenta con otro tipo de búsqueda (documentos, imágenes o audio).</p>
+                        </div>
+                    `;
+                    showAlert('similar-alert', 'La búsqueda de videos está temporalmente deshabilitada', 'error');
+                } else if (errorMessage.includes('scan') || errorMessage.includes('escaneo')) {
+                    resultsDiv.innerHTML = `
+                        <div style="background: rgba(0, 217, 255, 0.1); border-left: 4px solid #00d9ff; padding: 20px; border-radius: 8px; margin-top: 20px;">
+                            <h4 style="color: #00d9ff; margin-bottom: 10px;">ℹ️ Escaneo Requerido</h4>
+                            <p style="color: #aaa; margin-bottom: 15px;">Debes escanear el directorio primero antes de buscar archivos similares.</p>
+                            <button class="btn" onclick="switchTab('scanner')">🔍 Ir a Escaneo</button>
+                        </div>
+                    `;
+                    showAlert('similar-alert', 'Debes escanear el directorio primero', 'error');
+                } else {
+                    resultsDiv.innerHTML = `
+                        <div style="background: rgba(255, 107, 107, 0.1); border-left: 4px solid #ff6b6b; padding: 20px; border-radius: 8px; margin-top: 20px;">
+                            <h4 style="color: #ff6b6b; margin-bottom: 10px;">❌ Error al Buscar Archivos Similares</h4>
+                            <p style="color: #aaa; margin-bottom: 10px;">${escapeHtml(errorMessage)}</p>
+                            <p style="color: #888; font-size: 13px;">Verifica que el directorio existe y que tienes permisos de lectura.</p>
+                        </div>
+                    `;
+                    showAlert('similar-alert', 'Error al buscar similares: ' + errorMessage, 'error');
+                }
+                console.error('Error finding similar files:', error);
+            } finally {
+                btn.disabled = false;
+                loading.classList.remove('active');
+            }
+        }
+
+        function renderGroupItem(group, type, idx) {
+            const filesHtml = group.files.map(file => `
+                <div class="file-item">
+                    <div class="file-info">
+                        <div class="file-path">${escapeHtml(file.path)}</div>
+                        <div class="file-meta">${file.size_human}</div>
+                    </div>
+                    <div style="display: flex; gap: 8px;">
+                        <button class="btn btn-secondary btn-open-folder" data-path="${escapeHtml(file.path)}"
+                                title="Abrir carpeta" style="padding: 8px 12px; font-size: 16px;">
+                            📁
+                        </button>
+                        <button class="btn btn-danger btn-delete-file" data-path="${escapeHtml(file.path)}"
+                                title="Eliminar archivo" style="padding: 8px 12px; font-size: 16px;">
+                            🗑️
+                        </button>
+                    </div>
+                </div>
+            `).join('');
+
+            return `
+                <div class="group-item">
+                    <div class="group-header">
+                        <div>
+                            <strong>Grupo ${idx + 1}</strong>
+                            <span class="status-badge status-warning">${Math.round(group.similarity_pct)}% similitud</span>
+                        </div>
+                        <div class="group-stats">
+                            <span>${group.files.length} archivos</span>
+                            <span>Total: ${group.total_size_human}</span>
+                            <span style="color: #38ef7d;">Ahorro: ${group.potential_savings_human}</span>
+                        </div>
+                    </div>
+                    <div class="group-files">
+                        ${filesHtml}
+                    </div>
+                </div>
+            `;
+        }
+
+        async function openFileLocation(filePath) {
+            try {
+                await invoke('open_file_location', { path: filePath });
+            } catch (error) {
+                console.error('Error opening file location:', error);
+                showAlert('duplicates-alert', 'No se pudo abrir la ubicación del archivo: ' + error, 'error');
+            }
+        }
+
+        async function deleteIndividualFile(filePath) {
+            try {
+                await invoke('delete_file', { path: filePath });
+                showAlert('duplicates-alert', 'Archivo movido a cuarentena', 'success');
+                await findDuplicates();
+                await loadStats();
+                if (document.getElementById('tab-quarantine').classList.contains('active')) {
+                    await loadQuarantineEntries();
+                }
+            } catch (error) {
+                console.error('Error deleting file:', error);
+                showAlert('duplicates-alert', 'No se pudo eliminar el archivo: ' + error, 'error');
+            }
+        }
+
+        document.addEventListener('click', function(e) {
+            if (e.target.closest('.btn-open-folder')) {
+                const button = e.target.closest('.btn-open-folder');
+                const filePath = button.getAttribute('data-path');
+                if (filePath) {
+                    openFileLocation(filePath);
+                }
+            } else if (e.target.closest('.btn-delete-file')) {
+                const button = e.target.closest('.btn-delete-file');
+                const filePath = button.getAttribute('data-path');
+                if (filePath) {
+                    deleteIndividualFile(filePath);
+                }
+            }
+        });
+
+        async function previewCleaning() {
+            const categories = Array.from(document.querySelectorAll('.clean-category:checked')).map(el => el.value);
+            const minAge = parseInt(document.getElementById('clean-min-age').value);
+
+            if (categories.length === 0) {
+                showAlert('cleaner-alert', 'Selecciona al menos una categoría', 'error');
+                return;
+            }
+
+            const btn = document.getElementById('btn-preview-clean');
+            const loading = document.getElementById('cleaner-loading');
+            const resultsDiv = document.getElementById('cleaner-results');
+
+            btn.disabled = true;
+            loading.classList.add('active');
+            resultsDiv.innerHTML = '';
+
+            try {
+                const files = await invoke('preview_cleaning', {
+                    request: { categories, min_age_days: minAge, limit: 100 }
+                });
+
+                if (files.length === 0) {
+                    resultsDiv.innerHTML = '<p style="color: #aaa; text-align: center;">No se encontraron archivos para limpiar.</p>';
+                    document.getElementById('btn-execute-clean').disabled = true;
+                } else {
+                    const totalSize = files.reduce((sum, f) => sum + f.size_bytes, 0);
+                    const totalSizeHuman = formatBytes(totalSize);
+
+                    resultsDiv.innerHTML = `
+                        <h3>Vista Previa de Limpieza</h3>
+                        <p style="color: #aaa; margin-bottom: 15px;">
+                            Se encontraron ${files.length} archivos que ocupan ${totalSizeHuman}
+                        </p>
+                        <div class="file-list">
+                            ${files.map(file => `
+                                <div class="file-item">
+                                    <div class="file-info">
+                                        <div class="file-path">${file.path}</div>
+                                        <div class="file-meta">
+                                            ${file.size_human} • ${file.category_name} • ${file.age_days} días
+                                        </div>
+                                    </div>
+                                </div>
+                            `).join('')}
+                        </div>
+                    `;
+                    document.getElementById('btn-execute-clean').disabled = false;
+                }
+            } catch (error) {
+                showAlert('cleaner-alert', 'Error en vista previa: ' + error, 'error');
+            } finally {
+                btn.disabled = false;
+                loading.classList.remove('active');
+            }
+        }
+
+        async function executeCleaning(dryRun) {
+            const categories = Array.from(document.querySelectorAll('.clean-category:checked')).map(el => el.value);
+            const minAge = parseInt(document.getElementById('clean-min-age').value);
+
+            const btn = document.getElementById('btn-execute-clean');
+            const loading = document.getElementById('cleaner-loading');
+
+            btn.disabled = true;
+            loading.classList.add('active');
+
+            try {
+                const report = await invoke('execute_cleaning', {
+                    request: { categories, min_age_days: minAge, dry_run: dryRun }
+                });
+
+                const message = `Limpieza completada:\n• ${report.files_deleted} archivos eliminados\n• ${report.space_freed_human} liberados\n• Duración: ${(report.duration_ms / 1000).toFixed(2)}s`;
+                showAlert('cleaner-alert', message, 'success');
+
+                previewCleaning();
+            } catch (error) {
+                showAlert('cleaner-alert', 'Error al limpiar: ' + error, 'error');
+            } finally {
+                btn.disabled = false;
+                loading.classList.remove('active');
+            }
+        }
+
+        async function loadQuarantineEntries() {
+            const loading = document.getElementById('quarantine-loading');
+            const resultsDiv = document.getElementById('quarantine-results');
+
+            loading.classList.add('active');
+            resultsDiv.innerHTML = '';
+
+            try {
+                const entries = await invoke('list_quarantine_entries');
+
+                if (entries.length === 0) {
+                    resultsDiv.innerHTML = '<p style="color: #aaa; text-align: center;">No hay archivos en cuarentena.</p>';
+                } else {
+                    resultsDiv.innerHTML = `<h3>${entries.length} archivos en cuarentena</h3>`;
+                    entries.forEach(entry => {
+                        const date = new Date(entry.quarantined_at);
+                        resultsDiv.innerHTML += `
+                            <div class="file-item">
+                                <div class="file-info">
+                                    <div class="file-path">${entry.original_path}</div>
+                                    <div class="file-meta">
+                                        ${entry.size_human} • ${date.toLocaleString()} • ${entry.reason}
+                                    </div>
+                                </div>
+                                <button class="btn btn-success" onclick="restoreQuarantine('${entry.id}')">
+                                    ↩ Restaurar
+                                </button>
+                            </div>
+                        `;
+                    });
+                }
+            } catch (error) {
+                showAlert('quarantine-alert', 'Error al cargar cuarentena: ' + error, 'error');
+            } finally {
+                loading.classList.remove('active');
+            }
+        }
+
+        async function restoreQuarantine(id) {
+            try {
+                await invoke('restore_quarantine_entry', { request: { id } });
+                showAlert('quarantine-alert', 'Archivo restaurado exitosamente', 'success');
+                loadQuarantineEntries();
+            } catch (error) {
+                showAlert('quarantine-alert', 'Error al restaurar: ' + error, 'error');
+            }
+        }
+
+        async function purgeQuarantine() {
+            try {
+                const result = await invoke('purge_quarantine', { request: {} });
+                showAlert('quarantine-alert', `${result.purged} archivos purgados`, 'success');
+                loadQuarantineEntries();
+            } catch (error) {
+                showAlert('quarantine-alert', 'Error al purgar: ' + error, 'error');
+            }
+        }
+
+        async function loadSettings() {
+            try {
+                const settings = await invoke('get_settings');
+                document.getElementById('settings-min-size').value = settings.duplicate_min_size_mb;
+                document.getElementById('settings-size-display').textContent = settings.duplicate_min_size_mb + ' MB';
+                document.getElementById('settings-purge-days').value = settings.auto_purge_days;
+                document.getElementById('settings-days-display').textContent = settings.auto_purge_days + ' días';
+                document.getElementById('settings-auto-quarantine').checked = settings.auto_quarantine;
+                document.getElementById('settings-verify-restore').checked = settings.verify_before_restore;
+            } catch (error) {
+                console.error('Error loading settings:', error);
+            }
+        }
+
+        async function saveSettings() {
+            try {
+                const settings = {
+                    duplicate_min_size_mb: parseInt(document.getElementById('settings-min-size').value),
+                    auto_purge_days: parseInt(document.getElementById('settings-purge-days').value),
+                    auto_quarantine: document.getElementById('settings-auto-quarantine').checked,
+                    verify_before_restore: document.getElementById('settings-verify-restore').checked
+                };
+
+                await invoke('update_settings', { request: settings });
+                showAlert('settings-alert', 'Configuración guardada exitosamente', 'success');
+            } catch (error) {
+                showAlert('settings-alert', 'Error al guardar configuración: ' + error, 'error');
+            }
+        }
+
+        function formatBytes(bytes) {
+            if (bytes === 0) return '0 B';
+            const k = 1024;
+            const sizes = ['B', 'KB', 'MB', 'GB', 'TB'];
+            const i = Math.floor(Math.log(bytes) / Math.log(k));
+            return Math.round(bytes / Math.pow(k, i) * 100) / 100 + ' ' + sizes[i];
+        }
+
+        async function loadAnalytics() {
+            const loading = document.getElementById('analytics-loading');
+            const resultsDiv = document.getElementById('analytics-results');
+
+            loading.classList.add('active');
+            resultsDiv.innerHTML = '';
+
+            try {
+                const report = await invoke('get_analytics');
+
+                // Render file types distribution
+                let fileTypesHtml = '<h3>Distribución por Tipo de Archivo</h3><div style="display: grid; grid-template-columns: repeat(2, 1fr); gap: 15px;">';
+                report.file_type_distribution.forEach(item => {
+                    fileTypesHtml += `
+                        <div style="background: #0f3460; padding: 15px; border-radius: 8px;">
+                            <div style="font-size: 18px; font-weight: bold; color: #00d9ff;">.${item.extension}</div>
+                            <div style="color: #aaa; margin-top: 5px;">${item.count} archivos</div>
+                            <div style="color: #fff; font-weight: 600;">${item.total_size_human}</div>
+                            <div style="color: #38ef7d; margin-top: 5px;">${item.percentage.toFixed(2)}%</div>
+                        </div>
+                    `;
+                });
+                fileTypesHtml += '</div>';
+
+                // Render directory usage
+                let dirUsageHtml = '<h3 style="margin-top: 30px;">Uso por Directorio (Top 10)</h3><div style="display: grid; gap: 10px;">';
+                report.directory_usage.slice(0, 10).forEach(item => {
+                    dirUsageHtml += `
+                        <div style="background: #0f3460; padding: 12px; border-radius: 8px; display: flex; justify-content: space-between; align-items: center;">
+                            <div style="flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${item.path}</div>
+                            <div style="display: flex; gap: 15px; align-items: center;">
+                                <div style="color: #00d9ff;">${item.file_count} archivos</div>
+                                <div style="color: #fff; font-weight: 600;">${item.size_human}</div>
+                                <div style="color: #38ef7d;">${item.percentage.toFixed(2)}%</div>
+                            </div>
+                        </div>
+                    `;
+                });
+                dirUsageHtml += '</div>';
+
+                // Render timeline
+                let timelineHtml = '<h3 style="margin-top: 30px;">Línea de Tiempo</h3><div style="display: grid; gap: 8px;">';
+                report.timeline.slice(-12).forEach(item => {
+                    timelineHtml += `
+                        <div style="background: #0f3460; padding: 10px; border-radius: 8px; display: flex; justify-content: space-between; align-items: center;">
+                            <div style="color: #00d9ff;">${item.year}-${String(item.month).padStart(2, '0')}</div>
+                            <div style="display: flex; gap: 15px; align-items: center;">
+                                <div style="color: #aaa;">${item.count} archivos</div>
+                                <div style="color: #fff; font-weight: 600;">${item.total_size_human}</div>
+                            </div>
+                        </div>
+                    `;
+                });
+                timelineHtml += '</div>';
+
+                resultsDiv.innerHTML = fileTypesHtml + dirUsageHtml + timelineHtml;
+            } catch (error) {
+                resultsDiv.innerHTML = `<p style="color: #ff6b6b;">Error al generar análisis: ${error}</p>`;
+            } finally {
+                loading.classList.remove('active');
+            }
+        }
+
+        async function performAdvancedSearch() {
+            const loading = document.getElementById('search-loading');
+            const resultsDiv = document.getElementById('search-results');
+
+            loading.classList.add('active');
+            resultsDiv.innerHTML = '';
+
+            try {
+                const extensions = document.getElementById('search-extensions').value.trim();
+                const mime = document.getElementById('search-mime').value;
+                const sizeMin = document.getElementById('search-size-min').value;
+                const sizeMax = document.getElementById('search-size-max').value;
+                const namePattern = document.getElementById('search-name-pattern').value.trim();
+
+                const filter = {};
+
+                if (extensions) {
+                    filter.extensions = extensions.split(',').map(e => e.trim());
+                }
+
+                if (mime) {
+                    filter.mime_category = mime;
+                }
+
+                if (sizeMin || sizeMax) {
+                    const minBytes = sizeMin ? parseInt(sizeMin) * 1048576 : 0;
+                    const maxBytes = sizeMax ? parseInt(sizeMax) * 1048576 : Number.MAX_SAFE_INTEGER;
+                    filter.size_filter = { between: { min: minBytes, max: maxBytes } };
+                }
+
+                if (namePattern) {
+                    filter.name_pattern = namePattern;
+                }
+
+                const results = await invoke('advanced_search', { filter });
+
+                if (results.length === 0) {
+                    resultsDiv.innerHTML = '<p style="color: #aaa; text-align: center;">No se encontraron archivos que coincidan con los criterios.</p>';
+                } else {
+                    let html = `<h3>Se encontraron ${results.length} archivos</h3><div style="display: grid; gap: 10px; margin-top: 20px;">`;
+                    results.forEach(file => {
+                        html += `
+                            <div style="background: #0f3460; padding: 12px; border-radius: 8px;">
+                                <div style="font-weight: 600; margin-bottom: 5px;">${file.path}</div>
+                                <div style="display: flex; justify-content: space-between; color: #aaa; font-size: 13px;">
+                                    <div>${file.size_human}</div>
+                                    <div>${file.modified_at || 'N/A'}</div>
+                                </div>
+                            </div>
+                        `;
+                    });
+                    html += '</div>';
+                    resultsDiv.innerHTML = html;
+                    showAlert('search-alert', `Se encontraron ${results.length} archivos`, 'success');
+                }
+            } catch (error) {
+                showAlert('search-alert', 'Error al realizar búsqueda: ' + error, 'error');
+            } finally {
+                loading.classList.remove('active');
+            }
+        }
+
+        // Compression Analysis Functions
+        async function analyzeCompression() {
+            const minSize = parseFloat(document.getElementById('comp-min-size').value) * 1024 * 1024;
+            const minDays = parseInt(document.getElementById('comp-min-days').value);
+            const minSavings = parseFloat(document.getElementById('comp-min-savings').value) / 100;
+
+            try {
+                const report = await invoke('analyze_compression_candidates', {
+                    request: {
+                        min_file_size: minSize,
+                        min_days_old: minDays,
+                        min_savings_ratio: minSavings
+                    }
+                });
+
+                displayCompressionResults(report);
+            } catch (error) {
+                alert('Error al analizar compresión: ' + error);
+            }
+        }
+
+        function displayCompressionResults(report) {
+            const container = document.getElementById('compression-results');
+
+            if (report.total_files === 0) {
+                container.innerHTML = '<p style="color: #888;">No se encontraron candidatos para compresión.</p>';
+                return;
+            }
+
+            const totalSavingsMB = (report.total_estimated_savings / 1024 / 1024).toFixed(2);
+
+            let html = `
+                <h4>Resultados del Análisis</h4>
+                <p><strong>Total de candidatos:</strong> ${report.total_files}</p>
+                <p><strong>Ahorro estimado:</strong> ${totalSavingsMB} MB</p>
+                <div class="table-container" style="margin-top: 20px;">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Archivo</th>
+                                <th>Tamaño Original</th>
+                                <th>Ahorro Estimado</th>
+                                <th>Formato</th>
+                                <th>Acciones</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+            `;
+
+            report.candidates.slice(0, 50).forEach((candidate, idx) => {
+                const sizeMB = (candidate.file.metadata.size / 1024 / 1024).toFixed(2);
+                const savingsMB = (candidate.estimated_savings / 1024 / 1024).toFixed(2);
+                const savingsPercent = (candidate.savings_ratio * 100).toFixed(1);
+                const filePath = escapeHtml(candidate.file.path);
+                const fileName = candidate.file.path.split('\\').pop();
+
+                html += `
+                    <tr id="comp-row-${idx}">
+                        <td title="${filePath}">${fileName}</td>
+                        <td>${sizeMB} MB</td>
+                        <td>${savingsMB} MB (${savingsPercent}%)</td>
+                        <td>${candidate.recommended_format.toUpperCase()}</td>
+                        <td>
+                            <button class="btn btn-success btn-compress-file"
+                                    data-path="${filePath}"
+                                    data-format="${candidate.recommended_format.toLowerCase()}"
+                                    title="Comprimir archivo"
+                                    style="padding: 6px 12px; font-size: 13px;">
+                                📦 Comprimir
+                            </button>
+                        </td>
+                    </tr>
+                `;
+            });
+
+            html += '</tbody></table></div>';
+            container.innerHTML = html;
+
+            // Agregar event listeners a los botones de compresión
+            document.querySelectorAll('.btn-compress-file').forEach(btn => {
+                btn.addEventListener('click', async function() {
+                    const filePath = this.getAttribute('data-path');
+                    const format = this.getAttribute('data-format');
+                    await compressFile(filePath, format, this);
+                });
+            });
+        }
+
+        // Función para comprimir un archivo individual
+        async function compressFile(filePath, format, button) {
+            const originalText = button.innerHTML;
+            button.disabled = true;
+            button.innerHTML = '⏳ Comprimiendo...';
+
+            try {
+                const result = await invoke('compress_file', {
+                    request: {
+                        file_path: filePath,
+                        format: format,
+                        preserve_original: false
+                    }
+                });
+
+                if (result.success) {
+                    const savingsMB = (result.savings_bytes / 1024 / 1024).toFixed(2);
+                    const savingsPercent = (result.savings_ratio * 100).toFixed(1);
+
+                    button.innerHTML = '✅ Comprimido';
+                    button.classList.remove('btn-success');
+                    button.classList.add('btn-secondary');
+                    button.disabled = true;
+
+                    const message = `Archivo comprimido exitosamente:\n- Formato: ${result.format.toUpperCase()}\n- Ahorro: ${savingsMB} MB (${savingsPercent}%)\n- Archivo comprimido: ${result.compressed_path}\n- Archivo original eliminado.`;
+                    alert(message);
+                }
+            } catch (error) {
+                button.disabled = false;
+                button.innerHTML = originalText;
+                alert('Error al comprimir archivo: ' + (error?.message ?? error));
+                console.error('Error compressing file:', error);
+            }
+        }
+
+        // Batch Operations Functions
+        function updateBatchOperationParams() {
+            const operationType = document.getElementById('batch-operation-type').value;
+            const paramsDiv = document.getElementById('batch-operation-params');
+
+            let html = '';
+            if (operationType === 'rename') {
+                html = `
+                    <div class="input-group">
+                        <label>Patrón de renombrado</label>
+                        <select id="rename-type">
+                            <option value="prefix">Agregar prefijo</option>
+                            <option value="suffix">Agregar sufijo</option>
+                            <option value="replace">Buscar y reemplazar</option>
+                            <option value="sequential">Numeración secuencial</option>
+                        </select>
+                    </div>
+                    <div class="input-group" id="rename-simple-group">
+                        <label id="rename-simple-label">Prefijo</label>
+                        <input type="text" id="rename-simple-value" placeholder="Texto a agregar al inicio...">
+                    </div>
+                    <div id="rename-replace-group" style="display: none;">
+                        <div class="input-group">
+                            <label>Buscar</label>
+                            <input type="text" id="rename-replace-find" placeholder="Texto o patrón a buscar">
+                        </div>
+                        <div class="input-group">
+                            <label>Reemplazar con</label>
+                            <input type="text" id="rename-replace-value" placeholder="Nuevo texto">
+                        </div>
+                        <div class="checkbox-item">
+                            <input type="checkbox" id="rename-replace-case">
+                            <label for="rename-replace-case">Distinguir mayúsculas/minúsculas</label>
+                        </div>
+                    </div>
+                    <div id="rename-sequential-group" style="display: none;">
+                        <div class="input-group">
+                            <label>Prefijo base</label>
+                            <input type="text" id="rename-seq-prefix" placeholder="archivo_" value="archivo_">
+                        </div>
+                        <p style="color: #888; font-size: 13px; margin-top: 6px;">
+                            El nombre resultante seguirá el formato prefijo0001.ext
+                        </p>
+                    </div>
+                `;
+            } else if (operationType === 'move') {
+                html = `
+                    <div class="input-group">
+                        <label>Directorio Destino</label>
+                        <div style="display: flex; gap: 10px;">
+                            <input type="text" id="move-destination" placeholder="C:\\Nueva\\Carpeta" style="flex: 1;">
+                            <button class="btn btn-secondary" onclick="selectFolder('move-destination')" style="padding: 12px 20px;">
+                                📁 Seleccionar
+                            </button>
+                        </div>
+                    </div>
+                `;
+            } else if (operationType === 'compress') {
+                html = `
+                    <div class="input-group">
+                        <label>Formato de compresión</label>
+                        <select id="compress-format">
+                            <option value="zstd">Zstandard (recomendado)</option>
+                            <option value="lz4">LZ4 (más rápido)</option>
+                            <option value="brotli">Brotli</option>
+                            <option value="lzma">LZMA (mejor compresión)</option>
+                        </select>
+                    </div>
+                    <div class="checkbox-item">
+                        <input type="checkbox" id="compress-delete-original" checked>
+                        <label for="compress-delete-original">Eliminar archivos originales después de comprimir</label>
+                    </div>
+                `;
+            } else if (operationType === 'delete') {
+                html = `
+                    <div class="checkbox-item">
+                        <input type="checkbox" id="delete-to-trash" checked>
+                        <label for="delete-to-trash">Mover a papelera (en lugar de eliminar permanentemente)</label>
+                    </div>
+                    <div style="background: rgba(255, 107, 107, 0.1); border-left: 4px solid #ff6b6b; padding: 15px; border-radius: 8px; margin-top: 15px;">
+                        <p style="color: #ff6b6b; margin: 0; font-weight: 600;">⚠️ Advertencia: Esta operación puede ser irreversible</p>
+                    </div>
+                `;
+            }
+
+            paramsDiv.innerHTML = html;
+
+            if (operationType === 'rename') {
+                const typeSelect = document.getElementById('rename-type');
+                const simpleGroup = document.getElementById('rename-simple-group');
+                const simpleLabel = document.getElementById('rename-simple-label');
+                const simpleInput = document.getElementById('rename-simple-value');
+                const replaceGroup = document.getElementById('rename-replace-group');
+                const sequentialGroup = document.getElementById('rename-sequential-group');
+
+                const updateRenameFields = () => {
+                    const mode = typeSelect.value;
+                    simpleGroup.style.display = (mode === 'prefix' || mode === 'suffix') ? 'block' : 'none';
+                    replaceGroup.style.display = mode === 'replace' ? 'block' : 'none';
+                    sequentialGroup.style.display = mode === 'sequential' ? 'block' : 'none';
+
+                    if (mode === 'prefix') {
+                        simpleLabel.textContent = 'Prefijo';
+                        simpleInput.placeholder = 'Texto a agregar al inicio...';
+                    } else if (mode === 'suffix') {
+                        simpleLabel.textContent = 'Sufijo';
+                        simpleInput.placeholder = 'Texto a agregar al final...';
+                    }
+                };
+
+                updateRenameFields();
+                typeSelect.addEventListener('change', updateRenameFields);
+            }
+        }
+
+        async function previewBatchOperation() {
+            const resultsDiv = document.getElementById('batch-results');
+            resultsDiv.innerHTML = `
+                <div style="background: rgba(0, 217, 255, 0.1); border-left: 4px solid #00d9ff; padding: 20px; border-radius: 8px;">
+                    <h4 style="color: #00d9ff; margin-bottom: 10px;">ℹ️ Vista Previa</h4>
+                    <p style="color: #aaa;">Active el modo prueba y ejecute la operación para ver una simulación sin aplicar cambios reales.</p>
+                </div>
+            `;
+        }
+
+        async function executeBatchOperation() {
+            const operationType = document.getElementById('batch-operation-type').value;
+            const dryRun = document.getElementById('batch-dry-run').checked;
+            const filter = document.getElementById('batch-filter').value.trim();
+            const limit = parseInt(document.getElementById('batch-limit').value);
+
+            const loading = document.getElementById('batch-loading');
+            const resultsDiv = document.getElementById('batch-results');
+
+            // Validar parámetros específicos de la operación
+            let operation;
+            try {
+                operation = buildBatchOperation(operationType);
+            } catch (error) {
+                showAlert('batch-alert', error, 'error');
+                return;
+            }
+
+            // Obtener archivos del snapshot
+            try {
+                const stats = await invoke('get_stats');
+                if (!stats.last_scanned_path) {
+                    showAlert('batch-alert', 'Debes realizar un escaneo primero', 'error');
+                    return;
+                }
+
+                loading.classList.add('active');
+                resultsDiv.innerHTML = '';
+
+                const fileIds = await invoke('list_snapshot_files', {
+                    filter: filter || null,
+                    limit
+                });
+
+                if (!fileIds.length) {
+                    showAlert('batch-alert', 'No se encontraron archivos que coincidan con el filtro indicado.', 'error');
+                    resultsDiv.innerHTML = '';
+                    return;
+                }
+
+                const result = await invoke('execute_batch_operation', {
+                    operation,
+                    fileIds,
+                    dryRun
+                });
+
+                displayBatchResults(result, dryRun);
+
+                if (dryRun) {
+                    showAlert('batch-alert', `Vista previa completada: ${result.successful} operaciones simuladas`, 'success');
+                } else {
+                    showAlert('batch-alert', `Operación completada: ${result.successful} exitosas, ${result.failed} fallidas`, 'success');
+                }
+
+            } catch (error) {
+                const message = error?.message ?? error;
+                showAlert('batch-alert', 'Error al ejecutar operación: ' + message, 'error');
+                console.error('Batch operation error:', error);
+            } finally {
+                loading.classList.remove('active');
+            }
+        }
+
+        function buildBatchOperation(operationType) {
+            if (operationType === 'rename') {
+                const renameType = document.getElementById('rename-type').value;
+
+                let pattern;
+                if (renameType === 'prefix' || renameType === 'suffix') {
+                    const value = document.getElementById('rename-simple-value').value.trim();
+                    if (!value) {
+                        throw 'Debes especificar el texto de prefijo o sufijo.';
+                    }
+                    pattern = {
+                        type: 'add_affixes',
+                        prefix: renameType === 'prefix' ? value : null,
+                        suffix: renameType === 'suffix' ? value : null
+                    };
+                } else if (renameType === 'replace') {
+                    const find = document.getElementById('rename-replace-find').value.trim();
+                    if (!find) {
+                        throw 'Debes indicar el texto a buscar.';
+                    }
+                    const replaceValue = document.getElementById('rename-replace-value').value;
+                    const caseSensitive = document.getElementById('rename-replace-case').checked;
+                    pattern = {
+                        type: 'replace',
+                        search: find,
+                        replace: replaceValue,
+                        case_sensitive: caseSensitive
+                    };
+                } else if (renameType === 'sequential') {
+                    const base = document.getElementById('rename-seq-prefix').value.trim() || 'archivo_';
+                    pattern = {
+                        type: 'template',
+                        template: `${base}{counter}`
+                    };
+                } else {
+                    throw 'Tipo de renombrado no soportado.';
+                }
+
+                return {
+                    type: 'rename',
+                    pattern
+                };
+
+            } else if (operationType === 'move') {
+                const destination = document.getElementById('move-destination').value.trim();
+                if (!destination) {
+                    throw 'Debes especificar el directorio destino';
+                }
+                return {
+                    type: 'move',
+                    destination
+                };
+
+            } else if (operationType === 'compress') {
+                const format = document.getElementById('compress-format').value;
+                const deleteOriginal = document.getElementById('compress-delete-original').checked;
+                return {
+                    type: 'compress',
+                    format,
+                    delete_original: deleteOriginal
+                };
+
+            } else if (operationType === 'delete') {
+                const moveToTrash = document.getElementById('delete-to-trash').checked;
+                return {
+                    type: 'delete',
+                    move_to_trash: moveToTrash
+                };
+            }
+
+            throw 'Tipo de operación desconocido';
+        }
+
+        function displayBatchResults(result, dryRun) {
+            const container = document.getElementById('batch-results');
+
+            if (result.total_files === 0) {
+                container.innerHTML = '<p style="color: #888;">No se encontraron archivos para procesar.</p>';
+                return;
+            }
+
+            const successRate = (result.successful / result.total_files * 100).toFixed(1);
+
+            let html = `
+                <h4>${dryRun ? '🔍 Vista Previa de Resultados' : '✅ Resultados de la Operación'}</h4>
+                <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 15px; margin: 20px 0;">
+                    <div style="background: #0f3460; padding: 15px; border-radius: 8px; text-align: center;">
+                        <div style="font-size: 24px; color: #00d9ff;">${result.total_files}</div>
+                        <div style="color: #aaa; font-size: 13px;">Total</div>
+                    </div>
+                    <div style="background: #0f3460; padding: 15px; border-radius: 8px; text-align: center;">
+                        <div style="font-size: 24px; color: #38ef7d;">${result.successful}</div>
+                        <div style="color: #aaa; font-size: 13px;">Exitosas</div>
+                    </div>
+                    <div style="background: #0f3460; padding: 15px; border-radius: 8px; text-align: center;">
+                        <div style="font-size: 24px; color: #ff6b6b;">${result.failed}</div>
+                        <div style="color: #aaa; font-size: 13px;">Fallidas</div>
+                    </div>
+                </div>
+
+                ${dryRun ? '<p style="color: #ffc107; margin-bottom: 15px;">⚠️ Modo prueba: No se aplicaron cambios reales</p>' : ''}
+
+                <div class="table-container">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Archivo</th>
+                                <th>Estado</th>
+                                <th>Mensaje</th>
+                                <th>Nueva Ruta</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+            `;
+
+            (result.details || []).slice(0, 50).forEach(detail => {
+                const statusIcon = detail.success ? '✅' : '❌';
+                const statusColor = detail.success ? '#38ef7d' : '#ff6b6b';
+                const fileName = detail.file_path.split('\\').pop();
+                const newFileName = detail.new_path ? detail.new_path.split('\\').pop() : '-';
+
+                html += `
+                    <tr>
+                        <td title="${escapeHtml(detail.file_path)}">${fileName}</td>
+                        <td style="color: ${statusColor};">${statusIcon}</td>
+                        <td style="font-size: 12px;">${escapeHtml(detail.message)}</td>
+                        <td style="font-size: 12px;" title="${escapeHtml(detail.new_path || '')}">${newFileName}</td>
+                    </tr>
+                `;
+            });
+
+            html += '</tbody></table></div>';
+            container.innerHTML = html;
+        }
+
+        // Inicializar parámetros al cargar
+        window.addEventListener('DOMContentLoaded', () => {
+            updateBatchOperationParams();
+        });
+
+        // Quick Similarity Search from Search Tab
+        async function quickFindSimilar(type) {
+            const loading = document.getElementById('search-loading');
+            const resultsDiv = document.getElementById('search-results');
+
+            // Check if there's a scanned directory
+            try {
+                const stats = await invoke('get_stats');
+                if (!stats.last_scanned_path) {
+                    resultsDiv.innerHTML = `
+                        <div style="background: rgba(0, 217, 255, 0.1); border-left: 4px solid #00d9ff; padding: 20px; border-radius: 8px; margin-top: 20px;">
+                            <h4 style="color: #00d9ff; margin-bottom: 10px;">ℹ️ Escaneo Requerido</h4>
+                            <p style="color: #aaa; margin-bottom: 15px;">Primero debes escanear un directorio antes de buscar archivos similares.</p>
+                            <button class="btn" onclick="switchTab('scanner')">🔍 Ir a Escaneo</button>
+                        </div>
+                    `;
+                    showAlert('search-alert', 'Debes escanear un directorio primero', 'error');
+                    return;
+                }
+
+                const path = stats.last_scanned_path;
+
+                loading.classList.add('active');
+                resultsDiv.innerHTML = '';
+
+                let command, typeLabel, threshold;
+                if (type === 'documents') {
+                    command = 'find_similar_documents';
+                    typeLabel = 'documentos';
+                    threshold = 0.8;
+                } else if (type === 'images') {
+                    command = 'find_similar_images';
+                    typeLabel = 'imágenes';
+                    threshold = 0.85;
+                } else if (type === 'audio') {
+                    command = 'find_similar_audio';
+                    typeLabel = 'audio';
+                    threshold = 0.75;
+                }
+
+                const groups = await invoke(command, {
+                    request: { path, threshold }
+                });
+
+                if (groups.length === 0) {
+                    resultsDiv.innerHTML = `<p style="color: #aaa; text-align: center;">No se encontraron ${typeLabel} similares.</p>`;
+                    showAlert('search-alert', `No se encontraron ${typeLabel} similares`, 'info');
+                } else {
+                    let html = `<h3>Se encontraron ${groups.length} grupos de ${typeLabel} similares</h3><div style="margin-top: 20px;">`;
+                    groups.forEach((group, idx) => {
+                        html += renderGroupItem(group, 'similar', idx);
+                    });
+                    html += '</div>';
+                    resultsDiv.innerHTML = html;
+                    showAlert('search-alert', `Se encontraron ${groups.length} grupos de ${typeLabel} similares`, 'success');
+                }
+            } catch (error) {
+                const errorMessage = String(error);
+
+                if (errorMessage.includes('scan') || errorMessage.includes('escaneo')) {
+                    resultsDiv.innerHTML = `
+                        <div style="background: rgba(0, 217, 255, 0.1); border-left: 4px solid #00d9ff; padding: 20px; border-radius: 8px; margin-top: 20px;">
+                            <h4 style="color: #00d9ff; margin-bottom: 10px;">ℹ️ Escaneo Requerido</h4>
+                            <p style="color: #aaa; margin-bottom: 15px;">Debes escanear el directorio primero antes de buscar archivos similares.</p>
+                            <button class="btn" onclick="switchTab('scanner')">🔍 Ir a Escaneo</button>
+                        </div>
+                    `;
+                    showAlert('search-alert', 'Debes escanear el directorio primero', 'error');
+                } else {
+                    resultsDiv.innerHTML = `
+                        <div style="background: rgba(255, 107, 107, 0.1); border-left: 4px solid #ff6b6b; padding: 20px; border-radius: 8px; margin-top: 20px;">
+                            <h4 style="color: #ff6b6b; margin-bottom: 10px;">❌ Error al Buscar Archivos Similares</h4>
+                            <p style="color: #aaa; margin-bottom: 10px;">${escapeHtml(errorMessage)}</p>
+                        </div>
+                    `;
+                    showAlert('search-alert', 'Error al buscar similares: ' + errorMessage, 'error');
+                }
+                console.error('Error finding similar files:', error);
+            } finally {
+                loading.classList.remove('active');
+            }
+        }
+
+        // Usage Analysis Functions
+        async function analyzeUsage() {
+            const daysThreshold = parseInt(document.getElementById('usage-days-threshold').value);
+            const minSize = parseFloat(document.getElementById('usage-min-size').value) * 1024 * 1024;
+            const limit = parseInt(document.getElementById('usage-limit').value);
+
+            try {
+                const report = await invoke('analyze_file_usage', {
+                    request: {
+                        unused_days_threshold: daysThreshold,
+                        min_size_for_archival: minSize,
+                        top_results_limit: limit
+                    }
+                });
+
+                displayUsageResults(report);
+            } catch (error) {
+                alert('Error al analizar uso: ' + error);
+            }
+        }
+
+        function displayUsageResults(report) {
+            const container = document.getElementById('usage-results');
+
+            if (report.total_files_analyzed === 0) {
+                container.innerHTML = '<p style="color: #888;">No hay archivos para analizar.</p>';
+                return;
+            }
+
+            const totalUnusedGB = (report.total_unused_size / 1024 / 1024 / 1024).toFixed(2);
+
+            let html = `
+                <h4>Resultados del Análisis de Uso</h4>
+                <p><strong>Archivos analizados:</strong> ${report.total_files_analyzed}</p>
+                <p><strong>Espacio sin uso:</strong> ${totalUnusedGB} GB</p>
+
+                <h5 style="margin-top: 30px;">Candidatos para Archivar (Top ${report.archival_candidates.length})</h5>
+                <div class="table-container">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Archivo</th>
+                                <th>Tamaño</th>
+                                <th>Días sin Uso</th>
+                                <th>Prioridad</th>
+                                <th>Razón</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+            `;
+
+            report.archival_candidates.slice(0, 50).forEach(candidate => {
+                const sizeMB = (candidate.file.metadata.size / 1024 / 1024).toFixed(2);
+
+                html += `
+                    <tr>
+                        <td title="${candidate.file.path}">${candidate.file.path.split('\\').pop()}</td>
+                        <td>${sizeMB} MB</td>
+                        <td>${candidate.days_unused} días</td>
+                        <td><span class="badge">${candidate.priority}</span></td>
+                        <td style="font-size: 11px;">${candidate.reason}</td>
+                    </tr>
+                `;
+            });
+
+            html += `
+                        </tbody>
+                    </table>
+                </div>
+
+                <h5 style="margin-top: 30px;">Directorios con Menos Uso (Top ${report.least_used_directories.length})</h5>
+                <div class="table-container">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Directorio</th>
+                                <th>Archivos sin Uso</th>
+                                <th>Tamaño sin Uso</th>
+                                <th>Score</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+            `;
+
+            report.least_used_directories.slice(0, 20).forEach(dir => {
+                const unusedSizeMB = (dir.unused_size / 1024 / 1024).toFixed(2);
+                const scorePercent = (dir.archival_score * 100).toFixed(1);
+
+                html += `
+                    <tr>
+                        <td title="${dir.path}">${dir.path.split('\\').pop() || dir.path}</td>
+                        <td>${dir.unused_files} / ${dir.total_files}</td>
+                        <td>${unusedSizeMB} MB</td>
+                        <td>${scorePercent}%</td>
+                    </tr>
+                `;
+            });
+
+            html += '</tbody></table></div>';
+            container.innerHTML = html;
+        }
+
+        window.addEventListener('DOMContentLoaded', async () => {
+            console.log('🚀 TRUST Lab Cleaner - DOM Content Loaded');
+            console.log('[Init] Waiting for Tauri API...');
+            await waitForTauri();
+            console.log('[Init] Tauri Ready:', tauriReady);
+            console.log('[Init] Loading system info...');
+            await loadSystemInfo();
+            console.log('[Init] Loading stats...');
+            await loadStats();
+            console.log('[Init] Initialization complete!');
+        });
+    </script>
+</body>
+</html>

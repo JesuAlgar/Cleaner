@@ -1,0 +1,346 @@
+# Limpiador Configuration File
+# Author: Villa
+# Description: Complete user control over all application behavior
+#
+# This file gives you FULL CONTROL over Limpiador's behavior.
+# All settings are opt-in. Nothing happens without your explicit permission.
+#
+# Location: This file can be placed in:
+#   Windows: %APPDATA%\Limpiador\config.yaml
+#   Linux: ~/.config/limpiador/config.yaml
+#   macOS: ~/Library/Application Support/Limpiador/config.yaml
+#   Or: Same directory as the executable
+
+# ============================================================================
+# PRIVACY SETTINGS
+# ============================================================================
+privacy:
+  # Enable/disable logging. Default: true
+  # When false, NO logs are written to disk.
+  enable_logging: true
+
+  # Log level: "error", "warn", "info", "debug", "trace"
+  # Default: "info"
+  log_level: "info"
+
+  # Log file location. Default: OS-specific temp directory
+  # Set to null to disable file logging entirely
+  log_directory: null  # null = no file logging, only console
+
+  # Automatically delete logs older than N days
+  # Set to 0 to keep logs forever
+  auto_delete_logs_after_days: 7
+
+  # Never send any data anywhere. This is ALWAYS true and cannot be changed.
+  # Limpiador never phones home, ever.
+  telemetry_enabled: false  # LOCKED: Cannot be enabled
+
+  # Store scan history in database
+  # When false, scans are temporary and not persisted
+  persist_scan_history: true
+
+  # Maximum age of scan history in days
+  scan_history_retention_days: 30
+
+# ============================================================================
+# SECURITY SETTINGS
+# ============================================================================
+security:
+  # Require confirmation before ANY destructive operation
+  # Recommended: true
+  require_confirmation: true
+
+  # Enable dry-run mode by default for all operations
+  # When true, operations only PREVIEW what would happen
+  dry_run_by_default: true
+
+  # Protected paths that can NEVER be touched
+  # Add your own paths here for extra protection
+  protected_paths:
+    - "C:\\Windows"
+    - "C:\\Program Files"
+    - "C:\\Program Files (x86)"
+    - "/System"
+    - "/usr"
+    - "/bin"
+    - "/sbin"
+    # Add your own:
+    # - "D:\\Important Documents"
+    # - "/home/user/critical"
+
+  # Protected file extensions that will never be cleaned
+  protected_extensions:
+    - ".exe"
+    - ".dll"
+    - ".sys"
+    - ".so"
+    - ".dylib"
+    # Add your own:
+    # - ".tax"
+    # - ".wallet"
+
+  # Quarantine settings
+  quarantine:
+    # Enable quarantine system (recommended for safety)
+    enabled: true
+
+    # Quarantine directory
+    # Default: OS-specific temp directory + "limpiador_quarantine"
+    directory: null  # null = use default
+
+    # Automatically delete quarantined files after N days
+    # Set to 0 to keep forever
+    auto_purge_days: 30
+
+    # Verify file integrity when restoring from quarantine
+    verify_on_restore: true
+
+# ============================================================================
+# PERFORMANCE SETTINGS
+# ============================================================================
+performance:
+  # Number of threads for parallel operations
+  # 0 = auto-detect (recommended)
+  # Set to 1 for single-threaded operation
+  thread_count: 0
+
+  # Maximum memory usage in MB
+  # 0 = no limit
+  max_memory_mb: 0
+
+  # Chunk size for batch operations (files)
+  batch_size: 1000
+
+  # Enable memory mapping for large files
+  use_memory_mapping: true
+
+  # Cache scan results in memory
+  enable_scan_cache: true
+
+  # Maximum cache size in MB
+  max_cache_size_mb: 100
+
+# ============================================================================
+# CLEANING SETTINGS
+# ============================================================================
+cleaning:
+  # Default categories to enable
+  # User can override these in the GUI or CLI
+  default_categories:
+    browser_cache: true
+    temp_files: true
+    thumbnails: true
+    old_logs: false  # Disabled by default - user must opt-in
+    uninstall_leftovers: false  # Disabled by default
+    old_downloads: false  # Disabled by default
+
+  # Minimum age in days before a file is considered "old"
+  min_age_days: 30
+
+  # Minimum file size to consider (in bytes)
+  # Files smaller than this are ignored
+  min_file_size_bytes: 0
+
+  # Maximum number of files to clean in one operation
+  # 0 = no limit
+  max_files_per_clean: 0
+
+# ============================================================================
+# DUPLICATE DETECTION SETTINGS
+# ============================================================================
+duplicates:
+  # Minimum file size to check for duplicates (in MB)
+  # Small files are skipped for performance
+  min_size_mb: 1
+
+  # Hash algorithm: "blake3", "sha256", "md5"
+  # Recommended: "blake3" (fastest and most secure)
+  hash_algorithm: "blake3"
+
+  # Include hidden files in duplicate detection
+  include_hidden_files: false
+
+  # Follow symbolic links
+  follow_symlinks: false
+
+  # Automatically delete duplicates (dangerous!)
+  # Recommended: false (use dry-run first)
+  auto_delete: false
+
+  # When auto-deleting, which file to keep
+  # "oldest", "newest", "smallest", "largest", "shortest_path"
+  keep_strategy: "oldest"
+
+# ============================================================================
+# SIMILARITY DETECTION SETTINGS
+# ============================================================================
+similarity:
+  # Image similarity
+  images:
+    enabled: true
+    # Threshold: 0.0 (different) to 1.0 (identical)
+    threshold: 0.85
+    # Number of keyframes to extract for comparison
+    keyframes: 10
+
+  # Video similarity
+  videos:
+    enabled: true
+    threshold: 0.85
+    keyframes: 10
+    # Enable audio fingerprinting (slower but more accurate)
+    use_audio_fingerprint: false
+
+  # Document similarity
+  documents:
+    enabled: true
+    threshold: 0.80
+    # Algorithm: "simhash", "minhash", "cosine"
+    algorithm: "minhash"
+
+# ============================================================================
+# COMPRESSION SETTINGS
+# ============================================================================
+compression:
+  # Default compression format
+  # Options: "zstd", "lz4", "brotli", "lzma2"
+  # Recommended: "zstd" (best balance)
+  default_format: "zstd"
+
+  # Compression level (1-22)
+  # Lower = faster, less compression
+  # Higher = slower, more compression
+  # Recommended: 7
+  default_level: 7
+
+  # Compress files older than N days
+  compress_age_days: 90
+
+  # Minimum file size to compress (in MB)
+  min_size_mb: 10
+
+  # Replace original file with compressed version
+  # When false, keeps both files
+  replace_original: false
+
+  # Verify compressed file integrity
+  verify_integrity: true
+
+# ============================================================================
+# GUI SETTINGS
+# ============================================================================
+gui:
+  # Theme: "light", "dark", "auto"
+  theme: "auto"
+
+  # Language: "en", "es", "fr", "de", "it", "pt"
+  language: "en"
+
+  # Confirm before closing if operations are running
+  confirm_on_close: true
+
+  # Show notifications
+  show_notifications: true
+
+  # Remember window size and position
+  remember_window_state: true
+
+  # Auto-refresh interval in seconds (0 = disabled)
+  auto_refresh_seconds: 0
+
+# ============================================================================
+# CLI SETTINGS
+# ============================================================================
+cli:
+  # Colorize output
+  use_colors: true
+
+  # Show progress bars
+  show_progress: true
+
+  # Verbosity: "quiet", "normal", "verbose", "debug"
+  verbosity: "normal"
+
+  # Output format: "human", "json", "yaml"
+  output_format: "human"
+
+# ============================================================================
+# RULES ENGINE SETTINGS
+# ============================================================================
+rules:
+  # Enable rules engine
+  enabled: true
+
+  # Rules file location
+  # null = no rules file
+  rules_file: null
+
+  # Automatically apply rules on scan
+  auto_apply: false
+
+  # Require confirmation before applying rules
+  require_confirmation: true
+
+  # Maximum rules to apply per run
+  # 0 = no limit
+  max_rules_per_run: 0
+
+# ============================================================================
+# DATABASE SETTINGS
+# ============================================================================
+database:
+  # Database location
+  # null = OS-specific data directory
+  location: null
+
+  # Enable Write-Ahead Logging (WAL) mode for better performance
+  enable_wal: true
+
+  # Auto-vacuum database
+  auto_vacuum: true
+
+  # Maximum database size in MB (0 = unlimited)
+  max_size_mb: 0
+
+  # Backup database before major operations
+  auto_backup: true
+
+  # Keep N most recent backups
+  keep_backups: 5
+
+# ============================================================================
+# ADVANCED SETTINGS
+# ============================================================================
+advanced:
+  # Enable experimental features
+  # WARNING: May be unstable
+  enable_experimental: false
+
+  # Check for updates (still respects privacy - only checks version)
+  # This NEVER sends any data about your system
+  check_updates: false
+
+  # Use reflinks (CoW) when available for instant copies
+  # Requires: APFS (macOS), Btrfs/XFS (Linux), ReFS (Windows)
+  use_reflinks: true
+
+  # Fallback to hardlinks if reflinks not available
+  fallback_to_hardlinks: true
+
+  # Verify all file operations with checksums
+  # Slower but guarantees data integrity
+  paranoid_mode: false
+
+# ============================================================================
+# END OF CONFIGURATION
+# ============================================================================
+#
+# For more information, see: https://docs.limpiador.dev/configuration
+#
+# This configuration gives you COMPLETE CONTROL.
+# Nothing happens without your permission.
+# All data stays on your machine.
+# You are in control.
+#
+# Author: Villa
+# License: MIT

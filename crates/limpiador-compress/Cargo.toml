@@ -1,0 +1,33 @@
+[package]
+name = "limpiador-compress"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+
+[dependencies]
+limpiador-core = { path = "../limpiador-core" }
+
+# Compression
+zstd = { workspace = true }
+lz4 = { workspace = true }
+brotli = { workspace = true }
+flate2 = { workspace = true }
+xz2 = "0.1"
+
+# Async
+tokio = { workspace = true }
+async-trait = { workspace = true }
+
+# Error handling
+anyhow = { workspace = true }
+thiserror = { workspace = true }
+
+# Logging
+tracing = { workspace = true }
+
+# Serialization
+serde = { workspace = true }
+
+# Time
+chrono = { workspace = true }

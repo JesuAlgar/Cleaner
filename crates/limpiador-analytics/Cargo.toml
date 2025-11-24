@@ -1,0 +1,30 @@
+[package]
+name = "limpiador-analytics"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+description = "Visual analytics and advanced search for Limpiador"
+
+[dependencies]
+# Core dependencies
+limpiador-core = { path = "../limpiador-core" }
+tokio = { workspace = true }
+rayon = { workspace = true }
+
+# Serialization
+serde = { workspace = true }
+serde_json = { workspace = true }
+
+# Error handling
+thiserror = { workspace = true }
+anyhow = { workspace = true }
+
+# Utilities
+chrono = { workspace = true }
+uuid = { workspace = true }
+tracing = { workspace = true }
+regex = { workspace = true }
+
+[dev-dependencies]
+tempfile = { workspace = true }
