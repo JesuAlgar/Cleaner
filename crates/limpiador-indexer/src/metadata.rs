@@ -177,8 +177,9 @@ fn extract_unix_metadata(path: &Path) -> Option<ExtendedMetadata> {
 
     if let Ok(xattrs) = xattr::list(path) {
         for name in xattrs {
+            let name_str = name.to_string_lossy();
             if let Ok(Some(value)) = xattr::get(path, &name) {
-                let key = format!("xattr.{}", name);
+                let key = format!("xattr.{}", name_str);
                 let display = if value.is_empty() {
                     "empty".to_string()
                 } else if let Ok(as_utf8) = std::str::from_utf8(&value) {
@@ -188,7 +189,7 @@ fn extract_unix_metadata(path: &Path) -> Option<ExtendedMetadata> {
                 };
                 attributes.push((key, display));
             } else {
-                attributes.push((format!("xattr.{}", name), "unavailable".to_string()));
+                attributes.push((format!("xattr.{}", name_str), "unavailable".to_string()));
             }
         }
     }

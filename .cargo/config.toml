@@ -8,7 +8,8 @@ jobs = -1
 # x86-64-v3 incluye: SSE3, SSE4, SSSE3, AVX, AVX2 (compatible con Ryzen y Intel)
 # NO incluye AVX-512 (solo Intel moderno), lo que causa errores en AMD
 [target.x86_64-unknown-linux-gnu]
-rustflags = ["-C", "target-cpu=x86-64-v3", "-C", "target-feature=+crt-static"]
+# Static CRT causes proc-macro builds and GUI linker issues on Linux; keep only CPU tune.
+rustflags = ["-C", "target-cpu=x86-64-v3"]
 
 [target.x86_64-pc-windows-msvc]
 rustflags = ["-C", "target-cpu=x86-64-v3"]

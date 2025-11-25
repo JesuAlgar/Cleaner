@@ -681,7 +681,11 @@
                 </div>
                 <div class="nav-item" onclick="switchTab('usage')">
                     <span class="icon">📈</span>
-                    <span>Análisis Uso</span>
+                    <span>Analisis Uso</span>
+                </div>
+                <div class="nav-item" onclick="switchTab('devmode')">
+                    <span class="icon">💻</span>
+                    <span>Modo Dev</span>
                 </div>
                 <div class="nav-item" onclick="switchTab('cleaner')">
                     <span class="icon">🗑</span>
@@ -1098,6 +1102,39 @@
                     </div>
                 </div>
 
+                <!-- Dev Mode Tab -->
+                <div id="tab-devmode" class="tab-content">
+                    <div class="card">
+                        <h3>💻 Modo Dev - Artefactos de Desarrollo</h3>
+                        <p style="color: #888; margin-bottom: 20px;">Encuentra y limpia carpetas pesadas generadas por herramientas de desarrollo (node_modules, target, .venv, build, etc.)</p>
+
+                        <div id="devmode-alert" class="alert"></div>
+
+                        <div class="input-group">
+                            <label>Selecciona los lenguajes/frameworks a buscar:</label>
+                            <div id="devmode-languages" class="checkbox-grid">
+                                <!-- Se llena dinamicamente -->
+                            </div>
+                        </div>
+
+                        <div class="btn-group" style="margin-top: 20px;">
+                            <button class="btn" id="btn-find-artifacts" onclick="findDevArtifacts()">
+                                🔍 Buscar Artefactos
+                            </button>
+                            <button class="btn btn-secondary" onclick="selectAllLanguages()">
+                                ☑ Seleccionar Todos
+                            </button>
+                        </div>
+
+                        <div id="devmode-loading" class="loading">
+                            <div class="spinner"></div>
+                            <p>Buscando artefactos de desarrollo...</p>
+                        </div>
+
+                        <div id="devmode-results" style="margin-top: 30px;"></div>
+                    </div>
+                </div>
+
                 <!-- Cleaner Tab -->
                 <div id="tab-cleaner" class="tab-content">
                     <div class="card">
@@ -1313,11 +1350,15 @@
                 scanner: 'Escanear Directorio',
                 duplicates: 'Archivos Duplicados',
                 similar: 'Archivos Similares',
-                analytics: 'Análisis Visual',
-                search: 'Búsqueda Avanzada',
+                analytics: 'Analisis Visual',
+                search: 'Busqueda Avanzada',
+                compression: 'Compresion',
+                batch: 'Acciones Lote',
+                usage: 'Analisis de Uso',
+                devmode: 'Modo Dev',
                 cleaner: 'Limpiar Sistema',
                 quarantine: 'Cuarentena',
-                settings: 'Configuración'
+                settings: 'Configuracion'
             };
             document.getElementById('page-title').textContent = titles[tabName] || tabName;
 
@@ -1325,6 +1366,8 @@
                 loadQuarantineEntries();
             } else if (tabName === 'settings') {
                 loadSettings();
+            } else if (tabName === 'devmode') {
+                loadDevLanguages();
             }
         }
 
@@ -2652,6 +2695,309 @@
             html += '</tbody></table></div>';
             container.innerHTML = html;
         }
+
+        // ============================================================================
+        // Dev Mode Functions
+        // ============================================================================
+
+        let devLanguagesCache = null;
+
+        async function loadDevLanguages() {
+            const container = document.getElementById('devmode-languages');
+
+            if (devLanguagesCache) {
+                renderDevLanguages(devLanguagesCache, container);
+                return;
+            }
+
+            try {
+                const languages = await invoke('get_dev_languages');
+                devLanguagesCache = languages;
+                renderDevLanguages(languages, container);
+            } catch (error) {
+                container.innerHTML = '<p style="color: #ff6b6b;">Error al cargar lenguajes: ' + escapeHtml(String(error)) + '</p>';
+            }
+        }
+
+        function renderDevLanguages(languages, container) {
+            let html = '';
+            languages.forEach(lang => {
+                const patternsText = lang.patterns.slice(0, 4).join(', ') + (lang.patterns.length > 4 ? '...' : '');
+                html += `
+                    <div class="checkbox-item">
+                        <input type="checkbox" id="dev-lang-${lang.id}" class="dev-language" value="${lang.id}" checked>
+                        <label for="dev-lang-${lang.id}">
+                            <strong>${escapeHtml(lang.name)}</strong>
+                            <div style="font-size: 11px; color: #888; margin-top: 2px;">${escapeHtml(patternsText)}</div>
+                        </label>
+                    </div>
+                `;
+            });
+            container.innerHTML = html;
+        }
+
+        function selectAllLanguages() {
+            const checkboxes = document.querySelectorAll('.dev-language');
+            const allChecked = Array.from(checkboxes).every(cb => cb.checked);
+            checkboxes.forEach(cb => cb.checked = !allChecked);
+        }
+
+        async function findDevArtifacts() {
+            const selectedLanguages = Array.from(document.querySelectorAll('.dev-language:checked')).map(cb => cb.value);
+
+            if (selectedLanguages.length === 0) {
+                showAlert('devmode-alert', 'Selecciona al menos un lenguaje', 'error');
+                return;
+            }
+
+            // Check if there's a scanned directory
+            try {
+                const stats = await invoke('get_stats');
+                if (!stats.last_scanned_path) {
+                    document.getElementById('devmode-results').innerHTML = `
+                        <div style="background: rgba(0, 217, 255, 0.1); border-left: 4px solid #00d9ff; padding: 20px; border-radius: 8px; margin-top: 20px;">
+                            <h4 style="color: #00d9ff; margin-bottom: 10px;">Escaneo Requerido</h4>
+                            <p style="color: #aaa; margin-bottom: 15px;">Primero debes escanear un directorio antes de buscar artefactos de desarrollo.</p>
+                            <button class="btn" onclick="switchTab('scanner')">🔍 Ir a Escaneo</button>
+                        </div>
+                    `;
+                    showAlert('devmode-alert', 'Debes escanear un directorio primero', 'error');
+                    return;
+                }
+            } catch (error) {
+                showAlert('devmode-alert', 'Error: ' + error, 'error');
+                return;
+            }
+
+            const btn = document.getElementById('btn-find-artifacts');
+            const loading = document.getElementById('devmode-loading');
+            const resultsDiv = document.getElementById('devmode-results');
+
+            btn.disabled = true;
+            loading.classList.add('active');
+            resultsDiv.innerHTML = '';
+
+            try {
+                const response = await invoke('find_dev_artifacts', {
+                    request: { languages: selectedLanguages }
+                });
+
+                if (response.total_count === 0) {
+                    resultsDiv.innerHTML = `
+                        <div style="background: rgba(56, 239, 125, 0.1); border-left: 4px solid #38ef7d; padding: 20px; border-radius: 8px;">
+                            <h4 style="color: #38ef7d; margin-bottom: 10px;">Sin Artefactos</h4>
+                            <p style="color: #aaa;">No se encontraron artefactos de desarrollo en el directorio escaneado.</p>
+                        </div>
+                    `;
+                    showAlert('devmode-alert', 'No se encontraron artefactos de desarrollo', 'info');
+                } else {
+                    displayDevArtifacts(response);
+                    showAlert('devmode-alert', `Se encontraron ${response.total_count} artefactos (${response.total_size_human})`, 'success');
+                }
+            } catch (error) {
+                const errorMessage = String(error);
+                if (errorMessage.includes('escaneo') || errorMessage.includes('scan')) {
+                    resultsDiv.innerHTML = `
+                        <div style="background: rgba(0, 217, 255, 0.1); border-left: 4px solid #00d9ff; padding: 20px; border-radius: 8px; margin-top: 20px;">
+                            <h4 style="color: #00d9ff; margin-bottom: 10px;">Escaneo Requerido</h4>
+                            <p style="color: #aaa; margin-bottom: 15px;">Debes escanear el directorio primero antes de buscar artefactos.</p>
+                            <button class="btn" onclick="switchTab('scanner')">🔍 Ir a Escaneo</button>
+                        </div>
+                    `;
+                } else {
+                    resultsDiv.innerHTML = `
+                        <div style="background: rgba(255, 107, 107, 0.1); border-left: 4px solid #ff6b6b; padding: 20px; border-radius: 8px;">
+                            <h4 style="color: #ff6b6b; margin-bottom: 10px;">Error</h4>
+                            <p style="color: #aaa;">${escapeHtml(errorMessage)}</p>
+                        </div>
+                    `;
+                }
+                showAlert('devmode-alert', 'Error: ' + errorMessage, 'error');
+            } finally {
+                btn.disabled = false;
+                loading.classList.remove('active');
+            }
+        }
+
+        function displayDevArtifacts(response) {
+            const container = document.getElementById('devmode-results');
+
+            let html = `
+                <div style="background: #0f3460; padding: 20px; border-radius: 12px; margin-bottom: 20px;">
+                    <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; text-align: center;">
+                        <div>
+                            <div style="font-size: 28px; font-weight: bold; color: #00d9ff;">${response.total_count}</div>
+                            <div style="color: #aaa; font-size: 13px;">Artefactos encontrados</div>
+                        </div>
+                        <div>
+                            <div style="font-size: 28px; font-weight: bold; color: #ff6b6b;">${response.total_size_human}</div>
+                            <div style="color: #aaa; font-size: 13px;">Espacio ocupado</div>
+                        </div>
+                        <div>
+                            <button class="btn btn-danger" onclick="deleteAllDevArtifacts()" style="margin-top: 5px;">
+                                🗑 Eliminar Todos
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="table-container">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th style="text-align: left;">Carpeta</th>
+                                <th>Lenguaje</th>
+                                <th>Patron</th>
+                                <th>Archivos</th>
+                                <th>Tamano</th>
+                                <th>Acciones</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+            `;
+
+            response.artifacts.forEach((artifact, idx) => {
+                const pathParts = artifact.path.replace(/\\/g, '/').split('/');
+                const shortPath = pathParts.length > 3
+                    ? '.../' + pathParts.slice(-3).join('/')
+                    : artifact.path;
+
+                html += `
+                    <tr id="artifact-row-${idx}">
+                        <td style="text-align: left;" title="${escapeHtml(artifact.path)}">
+                            <div style="max-width: 300px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
+                                ${escapeHtml(shortPath)}
+                            </div>
+                        </td>
+                        <td><span class="status-badge status-warning">${escapeHtml(artifact.language)}</span></td>
+                        <td style="font-family: monospace; font-size: 12px;">${escapeHtml(artifact.pattern_matched)}</td>
+                        <td>${artifact.file_count.toLocaleString()}</td>
+                        <td style="font-weight: 600; color: #00d9ff;">${artifact.size_human}</td>
+                        <td>
+                            <div style="display: flex; gap: 5px; justify-content: center;">
+                                <button class="btn btn-secondary btn-open-dev-folder"
+                                        data-path="${escapeHtml(artifact.path)}"
+                                        title="Abrir carpeta"
+                                        style="padding: 6px 10px; font-size: 14px;">
+                                    📁
+                                </button>
+                                <button class="btn btn-danger btn-delete-dev-artifact"
+                                        data-path="${escapeHtml(artifact.path)}"
+                                        data-size="${artifact.size_human}"
+                                        title="Eliminar carpeta"
+                                        style="padding: 6px 10px; font-size: 14px;">
+                                    🗑
+                                </button>
+                            </div>
+                        </td>
+                    </tr>
+                `;
+            });
+
+            html += '</tbody></table></div>';
+            container.innerHTML = html;
+        }
+
+        async function deleteDevArtifact(path, button, dryRun = false) {
+            const originalText = button.innerHTML;
+            button.disabled = true;
+            button.innerHTML = '⏳';
+
+            try {
+                const result = await invoke('delete_dev_artifact', {
+                    request: { path, dry_run: dryRun }
+                });
+
+                if (result.success) {
+                    if (dryRun) {
+                        alert(result.message);
+                        button.disabled = false;
+                        button.innerHTML = originalText;
+                    } else {
+                        showAlert('devmode-alert', result.message, 'success');
+                        // Remove the row from the table
+                        const row = button.closest('tr');
+                        if (row) {
+                            row.style.opacity = '0.5';
+                            row.style.textDecoration = 'line-through';
+                            button.innerHTML = '✓';
+                        }
+                        // Refresh stats
+                        await loadStats();
+                    }
+                }
+            } catch (error) {
+                showAlert('devmode-alert', 'Error al eliminar: ' + error, 'error');
+                button.disabled = false;
+                button.innerHTML = originalText;
+            }
+        }
+
+        async function deleteAllDevArtifacts() {
+            const buttons = document.querySelectorAll('.btn-delete-dev-artifact:not(:disabled)');
+
+            if (buttons.length === 0) {
+                showAlert('devmode-alert', 'No hay artefactos para eliminar', 'info');
+                return;
+            }
+
+            const confirmMessage = `¿Estas seguro de que deseas eliminar ${buttons.length} carpetas de artefactos?\n\nEsta accion NO se puede deshacer.`;
+
+            if (!confirm(confirmMessage)) {
+                return;
+            }
+
+            let deleted = 0;
+            let failed = 0;
+
+            for (const button of buttons) {
+                const path = button.getAttribute('data-path');
+                try {
+                    const result = await invoke('delete_dev_artifact', {
+                        request: { path, dry_run: false }
+                    });
+                    if (result.success) {
+                        deleted++;
+                        const row = button.closest('tr');
+                        if (row) {
+                            row.style.opacity = '0.5';
+                            row.style.textDecoration = 'line-through';
+                            button.innerHTML = '✓';
+                            button.disabled = true;
+                        }
+                    } else {
+                        failed++;
+                    }
+                } catch (error) {
+                    failed++;
+                    console.error('Error deleting artifact:', path, error);
+                }
+            }
+
+            showAlert('devmode-alert', `Eliminados: ${deleted}, Fallidos: ${failed}`, deleted > 0 ? 'success' : 'error');
+            await loadStats();
+        }
+
+        // Event delegation for dev mode buttons
+        document.addEventListener('click', function(e) {
+            if (e.target.closest('.btn-open-dev-folder')) {
+                const button = e.target.closest('.btn-open-dev-folder');
+                const path = button.getAttribute('data-path');
+                if (path) {
+                    openFileLocation(path);
+                }
+            } else if (e.target.closest('.btn-delete-dev-artifact')) {
+                const button = e.target.closest('.btn-delete-dev-artifact');
+                const path = button.getAttribute('data-path');
+                const size = button.getAttribute('data-size');
+                if (path) {
+                    const confirmMsg = `¿Eliminar permanentemente esta carpeta?\n\nRuta: ${path}\nTamano: ${size}\n\nEsta accion NO se puede deshacer.`;
+                    if (confirm(confirmMsg)) {
+                        deleteDevArtifact(path, button, false);
+                    }
+                }
+            }
+        });
 
         window.addEventListener('DOMContentLoaded', async () => {
             console.log('🚀 TRUST Lab Cleaner - DOM Content Loaded');

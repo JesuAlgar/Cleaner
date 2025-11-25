@@ -104,11 +104,12 @@ impl ProtectedPaths {
             "/Library", // macOS
         ];
 
-        for path in protected {
+        let count = protected.len();
+        for path in &protected {
             self.protected_dirs.insert(PathBuf::from(path));
         }
 
-        tracing::debug!("Added {} Unix protected paths", protected.len());
+        tracing::debug!("Added {} Unix protected paths", count);
     }
 
     fn add_user_protected_paths(&mut self) {

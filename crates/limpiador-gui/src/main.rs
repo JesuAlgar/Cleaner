@@ -223,6 +223,133 @@ struct UsageAnalysisRequest {
     top_results_limit: Option<usize>,
 }
 
+// ============================================================================
+// Dev Mode Types
+// ============================================================================
+
+/// Language patterns for dev artifact detection
+fn get_dev_language_patterns() -> Vec<DevLanguage> {
+    vec![
+        DevLanguage {
+            id: "typescript_js".to_string(),
+            name: "TypeScript / JavaScript".to_string(),
+            patterns: vec![
+                "node_modules".to_string(),
+                ".next".to_string(),
+                ".turbo".to_string(),
+                ".yarn".to_string(),
+                ".svelte-kit".to_string(),
+                ".angular".to_string(),
+                ".parcel-cache".to_string(),
+                "dist".to_string(),
+                ".nuxt".to_string(),
+                ".output".to_string(),
+                ".cache".to_string(),
+                "coverage".to_string(),
+            ],
+        },
+        DevLanguage {
+            id: "rust".to_string(),
+            name: "Rust".to_string(),
+            patterns: vec!["target".to_string()],
+        },
+        DevLanguage {
+            id: "python".to_string(),
+            name: "Python".to_string(),
+            patterns: vec![
+                ".venv".to_string(),
+                "venv".to_string(),
+                "__pycache__".to_string(),
+                ".python-version".to_string(),
+                ".pytest_cache".to_string(),
+                ".mypy_cache".to_string(),
+                ".tox".to_string(),
+                "*.egg-info".to_string(),
+            ],
+        },
+        DevLanguage {
+            id: "java".to_string(),
+            name: "Java / Kotlin".to_string(),
+            patterns: vec![
+                "build".to_string(),
+                ".gradle".to_string(),
+                ".m2".to_string(),
+                ".idea".to_string(),
+            ],
+        },
+        DevLanguage {
+            id: "go".to_string(),
+            name: "Go".to_string(),
+            patterns: vec![
+                "vendor".to_string(),
+                "go/pkg".to_string(),
+                ".go/pkg/mod".to_string(),
+            ],
+        },
+        DevLanguage {
+            id: "dotnet".to_string(),
+            name: ".NET / C#".to_string(),
+            patterns: vec!["bin".to_string(), "obj".to_string(), "packages".to_string()],
+        },
+        DevLanguage {
+            id: "php".to_string(),
+            name: "PHP".to_string(),
+            patterns: vec!["vendor".to_string()],
+        },
+        DevLanguage {
+            id: "ruby".to_string(),
+            name: "Ruby".to_string(),
+            patterns: vec![".bundle".to_string(), "vendor/bundle".to_string()],
+        },
+    ]
+}
+
+#[derive(Debug, Serialize, Clone)]
+struct DevLanguage {
+    id: String,
+    name: String,
+    patterns: Vec<String>,
+}
+
+#[derive(Debug, Deserialize)]
+struct DevArtifactRequest {
+    languages: Vec<String>,
+}
+
+#[derive(Debug, Serialize)]
+struct DevArtifact {
+    path: String,
+    size_bytes: u64,
+    size_human: String,
+    file_count: usize,
+    language: String,
+    pattern_matched: String,
+    last_modified: Option<String>,
+}
+
+#[derive(Debug, Serialize)]
+struct DevArtifactResponse {
+    artifacts: Vec<DevArtifact>,
+    total_size_bytes: u64,
+    total_size_human: String,
+    total_count: usize,
+}
+
+#[derive(Debug, Deserialize)]
+struct DeleteDevArtifactRequest {
+    path: String,
+    dry_run: bool,
+}
+
+#[derive(Debug, Serialize)]
+struct DeleteDevArtifactResponse {
+    success: bool,
+    deleted_size_bytes: u64,
+    deleted_size_human: String,
+    deleted_files: usize,
+    message: String,
+}
+
 #[derive(Debug, Serialize)]
 struct GroupSummary {
     id: String,
@@ -410,7 +537,10 @@ fn build_file_tree(root_path: &Path, files: &[FileEntry]) -> Option<FileTreeNode
 
     for file in files {
         if let Some(parent) = file.path.as_path().parent() {
-            dir_contents.entry(parent.to_path_buf()).or_default().push(file);
+            dir_contents
+                .entry(parent.to_path_buf())
+                .or_default()
+                .push(file);
 
             // Registrar todos los directorios en la jerarquía
             let mut current = parent;
@@ -459,7 +589,9 @@ fn build_file_tree(root_path: &Path, files: &[FileEntry]) -> Option<FileTreeNode
                 file_count += 1;
 
                 children.push(FileTreeNode {
-                    name: file.path.as_path()
+                    name: file
+                        .path
+                        .as_path()
                         .file_name()
                         .and_then(|n| n.to_str())
                         .unwrap_or("unknown")
@@ -475,12 +607,10 @@ fn build_file_tree(root_path: &Path, files: &[FileEntry]) -> Option<FileTreeNode
         }
 
         // Ordenar: carpetas primero, luego archivos
-        children.sort_by(|a, b| {
-            match (a.is_dir, b.is_dir) {
-                (true, false) => std::cmp::Ordering::Less,
-                (false, true) => std::cmp::Ordering::Greater,
-                _ => a.name.to_lowercase().cmp(&b.name.to_lowercase()),
-            }
+        children.sort_by(|a, b| match (a.is_dir, b.is_dir) {
+            (true, false) => std::cmp::Ordering::Less,
+            (false, true) => std::cmp::Ordering::Greater,
+            _ => a.name.to_lowercase().cmp(&b.name.to_lowercase()),
         });
 
         // Limitar a 100 elementos por directorio
@@ -489,7 +619,8 @@ fn build_file_tree(root_path: &Path, files: &[FileEntry]) -> Option<FileTreeNode
         }
 
         FileTreeNode {
-            name: path.file_name()
+            name: path
+                .file_name()
                 .and_then(|n| n.to_str())
                 .unwrap_or(path.to_str().unwrap_or("root"))
                 .to_string(),
@@ -1791,6 +1922,270 @@ fn get_system_info() -> SystemInfo {
     }
 }
 
+// ============================================================================
+// Dev Mode Commands
+// ============================================================================
+
+#[tauri::command]
+async fn get_dev_languages() -> Result<Vec<DevLanguage>, String> {
+    Ok(get_dev_language_patterns())
+}
+
+#[tauri::command]
+async fn find_dev_artifacts(
+    state: State<'_, AppState>,
+    request: DevArtifactRequest,
+) -> Result<DevArtifactResponse, String> {
+    // Require existing snapshot
+    let snapshot_guard = state.snapshot.read().await;
+    let snapshot = snapshot_guard
+        .as_ref()
+        .ok_or_else(|| "Debes realizar un escaneo primero".to_string())?;
+
+    if request.languages.is_empty() {
+        return Err("Debes seleccionar al menos un lenguaje".to_string());
+    }
+
+    // Get patterns for selected languages
+    let all_languages = get_dev_language_patterns();
+    let selected_languages: Vec<&DevLanguage> = all_languages
+        .iter()
+        .filter(|lang| request.languages.contains(&lang.id))
+        .collect();
+
+    if selected_languages.is_empty() {
+        return Err("No se encontraron patrones para los lenguajes seleccionados".to_string());
+    }
+
+    // Build a list of (pattern, language_name) tuples
+    let mut pattern_lang_map: Vec<(String, String)> = Vec::new();
+    for lang in &selected_languages {
+        for pattern in &lang.patterns {
+            pattern_lang_map.push((pattern.clone(), lang.name.clone()));
+        }
+    }
+
+    // Find directories matching the patterns
+    // We need to find directories by name matching the patterns
+    use limpiador_core::types::FileType;
+
+    let mut matched_dirs: HashMap<PathBuf, (String, String)> = HashMap::new();
+
+    for entry in &snapshot.files {
+        // Only check directories
+        if !matches!(entry.metadata.file_type, FileType::Directory) {
+            continue;
+        }
+
+        let path = entry.path.as_path();
+        // Normalize path for cross-platform matching
+        let path_str = path.display().to_string().replace('\\', "/");
+
+        // Get the directory name
+        if let Some(dir_name) = path.file_name().and_then(|n| n.to_str()) {
+            // Check if this directory name matches any pattern
+            for (pattern, lang_name) in &pattern_lang_map {
+                // Handle glob patterns like *.egg-info
+                let is_match = if pattern.contains('*') {
+                    // Simple glob matching for patterns like *.egg-info
+                    let pattern_without_star = pattern.trim_start_matches('*');
+                    dir_name.ends_with(pattern_without_star)
+                } else {
+                    dir_name == pattern
+                };
+
+                if is_match {
+                    // Check if this dir is not already under another matched dir
+                    let is_nested = matched_dirs.keys().any(|existing| {
+                        let existing_str = existing.display().to_string().replace('\\', "/");
+                        path_str.starts_with(&existing_str) && path_str != existing_str
+                    });
+
+                    if !is_nested {
+                        // Also remove any already-matched dirs that would be children of this one
+                        matched_dirs.retain(|existing, _| {
+                            let existing_str = existing.display().to_string().replace('\\', "/");
+                            !existing_str.starts_with(&path_str) || existing_str == path_str
+                        });
+
+                        matched_dirs
+                            .insert(path.to_path_buf(), (pattern.clone(), lang_name.clone()));
+                    }
+                    break;
+                }
+            }
+        }
+    }
+
+    // For each matched directory, compute aggregate size and file count
+    let mut artifacts: Vec<DevArtifact> = Vec::new();
+
+    for (dir_path, (pattern, lang_name)) in &matched_dirs {
+        let dir_path_str = dir_path.display().to_string().replace('\\', "/");
+        let mut total_size: u64 = 0;
+        let mut file_count: usize = 0;
+        let mut most_recent_modified: Option<i64> = None;
+
+        for entry in &snapshot.files {
+            let entry_path_str = entry
+                .path
+                .as_path()
+                .display()
+                .to_string()
+                .replace('\\', "/");
+
+            // Check if this entry is inside the matched directory
+            if entry_path_str.starts_with(&dir_path_str) {
+                total_size += entry.metadata.size.0;
+                file_count += 1;
+
+                // Track most recent modification
+                let modified = entry.metadata.modified_time.0;
+                if most_recent_modified.map_or(true, |m| modified > m) {
+                    most_recent_modified = Some(modified);
+                }
+            }
+        }
+
+        // Convert most recent modified to datetime string
+        let last_modified = most_recent_modified.and_then(|ts| {
+            limpiador_core::types::Timestamp(ts)
+                .to_datetime()
+                .map(|dt| dt.to_rfc3339())
+        });
+
+        artifacts.push(DevArtifact {
+            path: dir_path.display().to_string(),
+            size_bytes: total_size,
+            size_human: to_human(total_size),
+            file_count,
+            language: lang_name.clone(),
+            pattern_matched: pattern.clone(),
+            last_modified,
+        });
+    }
+
+    // Sort by size descending
+    artifacts.sort_by(|a, b| b.size_bytes.cmp(&a.size_bytes));
+
+    let total_size: u64 = artifacts.iter().map(|a| a.size_bytes).sum();
+    let total_count = artifacts.len();
+
+    Ok(DevArtifactResponse {
+        artifacts,
+        total_size_bytes: total_size,
+        total_size_human: to_human(total_size),
+        total_count,
+    })
+}
+
+#[tauri::command]
+async fn delete_dev_artifact(
+    _state: State<'_, AppState>,
+    request: DeleteDevArtifactRequest,
+) -> Result<DeleteDevArtifactResponse, String> {
+    let path = PathBuf::from(&request.path);
+
+    if !path.exists() {
+        return Err("El directorio no existe".to_string());
+    }
+
+    if !path.is_dir() {
+        return Err("La ruta especificada no es un directorio".to_string());
+    }
+
+    // Safety check: make sure we're not deleting something critical
+    let path_str = path.display().to_string().replace('\\', "/").to_lowercase();
+
+    // Prevent deleting system directories
+    let forbidden_patterns = [
+        "/usr",
+        "/bin",
+        "/sbin",
+        "/etc",
+        "/var",
+        "/home",
+        "/root",
+        "c:/windows",
+        "c:/program files",
+        "c:/users",
+    ];
+
+    for forbidden in &forbidden_patterns {
+        if path_str == *forbidden
+            || path_str.starts_with(&format!("{}/", forbidden))
+                && path_str.matches('/').count() <= 2
+        {
+            return Err("No se puede eliminar directorios del sistema".to_string());
+        }
+    }
+
+    if request.dry_run {
+        // Calculate what would be deleted
+        let mut total_size: u64 = 0;
+        let mut file_count: usize = 0;
+
+        for entry in walkdir::WalkDir::new(&path)
+            .into_iter()
+            .filter_map(|e| e.ok())
+        {
+            if entry.file_type().is_file() {
+                if let Ok(meta) = entry.metadata() {
+                    total_size += meta.len();
+                    file_count += 1;
+                }
+            }
+        }
+
+        return Ok(DeleteDevArtifactResponse {
+            success: true,
+            deleted_size_bytes: total_size,
+            deleted_size_human: to_human(total_size),
+            deleted_files: file_count,
+            message: format!(
+                "Modo prueba: se eliminarian {} archivos ({}) de {}",
+                file_count,
+                to_human(total_size),
+                path.display()
+            ),
+        });
+    }
+
+    // Actually delete the directory
+    let mut total_size: u64 = 0;
+    let mut file_count: usize = 0;
+
+    // First, calculate size before deletion
+    for entry in walkdir::WalkDir::new(&path)
+        .into_iter()
+        .filter_map(|e| e.ok())
+    {
+        if entry.file_type().is_file() {
+            if let Ok(meta) = entry.metadata() {
+                total_size += meta.len();
+                file_count += 1;
+            }
+        }
+    }
+
+    // Now delete recursively
+    match fs::remove_dir_all(&path) {
+        Ok(_) => Ok(DeleteDevArtifactResponse {
+            success: true,
+            deleted_size_bytes: total_size,
+            deleted_size_human: to_human(total_size),
+            deleted_files: file_count,
+            message: format!(
+                "Eliminado exitosamente: {} archivos ({}) de {}",
+                file_count,
+                to_human(total_size),
+                path.display()
+            ),
+        }),
+        Err(e) => Err(format!("Error al eliminar {}: {}", path.display(), e)),
+    }
+}
+
 fn main() {
     if let Err(err) = tracing_subscriber::fmt().with_env_filter("info").try_init() {
         eprintln!("No se pudo inicializar tracing: {err}");
@@ -1826,10 +2221,11 @@ fn main() {
             get_analytics,
             advanced_search,
             analyze_file_usage,
+            get_dev_languages,
+            find_dev_artifacts,
+            delete_dev_artifact,
         ])
-        .setup(|_app| {
-            Ok(())
-        })
+        .setup(|_app| Ok(()))
         .run(tauri::generate_context!())
         .unwrap_or_else(|err| error!("Error al ejecutar la aplicación Tauri: {err}"));
 }

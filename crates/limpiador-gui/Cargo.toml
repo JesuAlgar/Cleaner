@@ -39,6 +39,7 @@ dirs = "5.0"
 hostname = "0.3"
 uuid = { workspace = true }
 regex = { workspace = true }
+walkdir = { workspace = true }
 
 [features]
 custom-protocol = ["tauri/custom-protocol"]

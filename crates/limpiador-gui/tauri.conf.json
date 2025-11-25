@@ -52,8 +52,7 @@
       "resources": [],
       "shortDescription": "Limpiador de disco inteligente y seguro",
       "targets": [
-        "msi",
-        "nsis"
+        "appimage"
       ],
       "windows": {
         "certificateThumbprint": null,
