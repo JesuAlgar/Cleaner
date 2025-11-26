@@ -32,7 +32,7 @@ impl Scanner {
             follow_symlinks: false,
             max_depth: None,
             parallel: true,
-            sort_by_inode: true,
+            sort_by_inode: false,
             protected_paths: Arc::new(Vec::new()),
         }
     }
@@ -60,6 +60,15 @@ impl Scanner {
     /// Escanea un directorio y retorna todas las entradas
     /// Optimizado con procesamiento paralelo y ordenamiento por inode
     pub fn scan(&self, root: &Path) -> Result<Vec<FileEntry>> {
+        self.scan_with_cancel(root, None)
+    }
+
+    /// Igual que `scan` pero permite cancelación cooperativa con un flag compartido.
+    pub fn scan_with_cancel(
+        &self,
+        root: &Path,
+        cancel: Option<&std::sync::atomic::AtomicBool>,
+    ) -> Result<Vec<FileEntry>> {
         // Verificar que la ruta existe
         if !root.exists() {
             return Err(Error::FileNotFound {
@@ -76,29 +85,35 @@ impl Scanner {
             walker = walker.max_depth(depth);
         }
 
-        // Recolectar todas las entradas de walkdir primero
-        let walkdir_entries: Vec<_> = walker
-            .into_iter()
-            .filter_map(|e| e.ok())
-            .filter(|e| {
-                // Filtrar directorios protegidos
-                let path = e.path();
-                !self.is_protected_path(path)
-            })
-            .collect();
-
-        tracing::info!("Found {} entries to process", walkdir_entries.len());
-
-        // Procesar entradas en paralelo si está habilitado
+        // Procesar entradas; si parallel está activo usamos par_bridge para paralelizar el walking + metadata
         let entries: Vec<FileEntry> = if self.parallel {
-            walkdir_entries
-                .par_iter()
-                .filter_map(|entry| self.process_entry(entry).ok())
+            walker
+                .into_iter()
+                .par_bridge()
+                .filter_map(|entry| entry.ok())
+                .filter(|_| {
+                    if let Some(flag) = cancel {
+                        !flag.load(std::sync::atomic::Ordering::Relaxed)
+                    } else {
+                        true
+                    }
+                })
+                .filter(|e| !self.is_protected_path(e.path()))
+                .filter_map(|entry| self.process_entry(&entry).ok())
                 .collect()
         } else {
-            walkdir_entries
-                .iter()
-                .filter_map(|entry| self.process_entry(entry).ok())
+            walker
+                .into_iter()
+                .filter_map(|entry| entry.ok())
+                .filter(|_| {
+                    if let Some(flag) = cancel {
+                        !flag.load(std::sync::atomic::Ordering::Relaxed)
+                    } else {
+                        true
+                    }
+                })
+                .filter(|e| !self.is_protected_path(e.path()))
+                .filter_map(|entry| self.process_entry(&entry).ok())
                 .collect()
         };
 
@@ -107,6 +122,12 @@ impl Scanner {
         if self.sort_by_inode {
             sorted_entries.sort_by_key(|e| e.id.0);
             tracing::debug!("Sorted {} entries by inode", sorted_entries.len());
+        }
+
+        if let Some(flag) = cancel {
+            if flag.load(std::sync::atomic::Ordering::Relaxed) {
+                return Err(Error::Other("Operación cancelada".to_string()));
+            }
         }
 
         Ok(sorted_entries)
@@ -171,16 +192,9 @@ impl Scanner {
                     .map(|d| d.as_secs() as i64)
                     .unwrap_or(0),
             ),
-            accessed_time: metadata
-                .accessed()
-                .ok()
-                .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
-                .map(|d| Timestamp(d.as_secs() as i64)),
-            created_time: metadata
-                .created()
-                .ok()
-                .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
-                .map(|d| Timestamp(d.as_secs() as i64)),
+            // Evitar llamadas extra (lentas en Windows/red); si se necesitan se pueden añadir bajo flag
+            accessed_time: None,
+            created_time: None,
             file_type,
             permissions,
         };
@@ -213,37 +227,12 @@ impl Scanner {
 
     #[cfg(windows)]
     fn get_file_id(&self, path: &Path, _metadata: &fs::Metadata) -> Result<FileId> {
-        use std::fs::File;
-        use std::os::windows::io::AsRawHandle;
-
-        // En Windows necesitamos GetFileInformationByHandle para obtener el file index
-        let file = File::open(path)?;
-        let handle = file.as_raw_handle();
-
-        // Usar la API de Windows para obtener información del archivo
-        let file_index = unsafe {
-            let mut info: windows::Win32::Storage::FileSystem::BY_HANDLE_FILE_INFORMATION =
-                std::mem::zeroed();
-
-            let result = windows::Win32::Storage::FileSystem::GetFileInformationByHandle(
-                windows::Win32::Foundation::HANDLE(handle as isize),
-                &mut info,
-            );
-
-            if result.is_ok() {
-                // Combinar nFileIndexHigh y nFileIndexLow en un u64
-                ((info.nFileIndexHigh as u64) << 32) | (info.nFileIndexLow as u64)
-            } else {
-                // Fallback: usar hash del path
-                use std::collections::hash_map::DefaultHasher;
-                use std::hash::{Hash, Hasher};
-                let mut hasher = DefaultHasher::new();
-                path.hash(&mut hasher);
-                hasher.finish()
-            }
-        };
-
-        Ok(FileId(file_index))
+        // Evitar abrir el archivo (lento en discos grandes/red). Usamos hash del path como identificador estable.
+        use std::collections::hash_map::DefaultHasher;
+        use std::hash::{Hash, Hasher};
+        let mut hasher = DefaultHasher::new();
+        path.hash(&mut hasher);
+        Ok(FileId(hasher.finish()))
     }
 
     #[cfg(not(any(unix, windows)))]

@@ -5,6 +5,84 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>TRUST Lab Cleaner</title>
     <style>
+        .task-status {
+            display: none;
+            position: sticky;
+            top: 0;
+            z-index: 50;
+            background: rgba(15, 52, 96, 0.95);
+            padding: 10px 14px;
+            border-bottom: 1px solid #0f3460;
+            box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3);
+            align-items: center;
+            gap: 12px;
+        }
+
+        .task-status.active {
+            display: flex;
+        }
+
+        .task-status__label {
+            font-weight: 600;
+            color: #00d9ff;
+        }
+
+        .task-status__elapsed {
+            display: none;
+        }
+
+        .task-status__bar {
+            flex: 1;
+            height: 8px;
+            background: #0f3460;
+            border-radius: 4px;
+            overflow: hidden;
+            position: relative;
+        }
+
+        .task-status__bar-fill {
+            position: absolute;
+            left: 0;
+            top: 0;
+            height: 100%;
+            width: 0%;
+            background: linear-gradient(90deg, #00d9ff, #7c4dff);
+            transition: width 0.2s ease;
+        }
+
+        .task-status__bar-fill.done {
+            background: #00c853;
+        }
+
+        .task-status__bar-fill.error {
+            background: #ff6b6b;
+        }
+
+        .task-status__stop {
+            background: #ff6b6b;
+            color: #0a0c10;
+            border: none;
+            border-radius: 4px;
+            padding: 6px 10px;
+            cursor: pointer;
+            font-weight: 600;
+        }
+
+        .task-status__stop:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+        }
+
+        .task-status__percent {
+            width: 48px;
+            text-align: right;
+            font-weight: 700;
+            color: #00d9ff;
+        }
+
+        .task-metrics {
+            margin: 10px 0 15px;
+        }
         * {
             margin: 0;
             padding: 0;
@@ -637,6 +715,15 @@
     </style>
 </head>
 <body>
+    <div id="task-status" class="task-status">
+        <div class="task-status__label" id="task-status-label">Tarea</div>
+        <div class="task-status__elapsed" id="task-status-elapsed">00:00</div>
+        <div class="task-status__percent" id="task-status-percent">0%</div>
+        <div class="task-status__bar">
+            <div class="task-status__bar-fill" id="task-status-bar"></div>
+        </div>
+        <button class="task-status__stop" id="task-status-stop">Detener</button>
+    </div>
     <div class="app-container">
         <!-- Sidebar -->
         <div class="sidebar">
@@ -647,55 +734,55 @@
             </div>
 
             <div class="nav-menu">
-                <div class="nav-item active" onclick="switchTab('dashboard')">
+                <div class="nav-item active" onclick="switchTab('dashboard', event)">
                     <span class="icon">📊</span>
                     <span>Dashboard</span>
                 </div>
-                <div class="nav-item" onclick="switchTab('scanner')">
+                <div class="nav-item" onclick="switchTab('scanner', event)">
                     <span class="icon">🔍</span>
                     <span>Escanear</span>
                 </div>
-                <div class="nav-item" onclick="switchTab('duplicates')">
+                <div class="nav-item" onclick="switchTab('duplicates', event)">
                     <span class="icon">📑</span>
                     <span>Duplicados</span>
                 </div>
-                <div class="nav-item" onclick="switchTab('similar')">
+                <div class="nav-item" onclick="switchTab('similar', event)">
                     <span class="icon">🎨</span>
                     <span>Similares</span>
                 </div>
-                <div class="nav-item" onclick="switchTab('analytics')">
+                <div class="nav-item" onclick="switchTab('analytics', event)">
                     <span class="icon">📊</span>
                     <span>Analytics</span>
                 </div>
-                <div class="nav-item" onclick="switchTab('search')">
+                <div class="nav-item" onclick="switchTab('search', event)">
                     <span class="icon">🔎</span>
                     <span>Búsqueda</span>
                 </div>
-                <div class="nav-item" onclick="switchTab('compression')">
+                <div class="nav-item" onclick="switchTab('compression', event)">
                     <span class="icon">📦</span>
                     <span>Compresión</span>
                 </div>
-                <div class="nav-item" onclick="switchTab('batch')">
+                <div class="nav-item" onclick="switchTab('batch', event)">
                     <span class="icon">⚡</span>
                     <span>Acciones Lote</span>
                 </div>
-                <div class="nav-item" onclick="switchTab('usage')">
+                <div class="nav-item" onclick="switchTab('usage', event)">
                     <span class="icon">📈</span>
                     <span>Analisis Uso</span>
                 </div>
-                <div class="nav-item" onclick="switchTab('devmode')">
+                <div class="nav-item" onclick="switchTab('devmode', event)">
                     <span class="icon">💻</span>
                     <span>Modo Dev</span>
                 </div>
-                <div class="nav-item" onclick="switchTab('cleaner')">
+                <div class="nav-item" onclick="switchTab('cleaner', event)">
                     <span class="icon">🗑</span>
                     <span>Limpieza</span>
                 </div>
-                <div class="nav-item" onclick="switchTab('quarantine')">
+                <div class="nav-item" onclick="switchTab('quarantine', event)">
                     <span class="icon">🛡</span>
                     <span>Cuarentena</span>
                 </div>
-                <div class="nav-item" onclick="switchTab('settings')">
+                <div class="nav-item" onclick="switchTab('settings', event)">
                     <span class="icon">⚙</span>
                     <span>Configuración</span>
                 </div>
@@ -765,7 +852,7 @@
                     <div class="card">
                         <h3>Inicio Rápido</h3>
                         <p style="color: #aaa; margin-bottom: 20px;">Comienza escaneando un directorio para analizar archivos duplicados y basura.</p>
-                        <button class="btn" onclick="switchTab('scanner')">
+                        <button class="btn" onclick="switchTab('scanner', event)">
                             🔍 Comenzar Escaneo
                         </button>
                     </div>
@@ -780,12 +867,14 @@
                         <div class="input-group">
                             <label>Ruta a Escanear</label>
                             <div style="display: flex; gap: 10px;">
-                                <input type="text" id="scan-path" placeholder="C:\Users\Villa\Documents" style="flex: 1;">
+                                <input type="text" id="scan-path" placeholder="" style="flex: 1;">
                                 <button class="btn btn-secondary" onclick="selectFolder('scan-path')" style="padding: 12px 20px;">
                                     📁 Seleccionar Carpeta
                                 </button>
                             </div>
                         </div>
+
+                        <div id="scan-metrics" class="task-metrics"></div>
 
                         <button class="btn" id="btn-scan" onclick="startScan()">
                             🔍 Iniciar Escaneo
@@ -826,11 +915,12 @@
                     <div class="card">
                         <h3>Buscar Archivos Duplicados</h3>
                         <div id="duplicates-alert" class="alert"></div>
+                        <div id="duplicates-metrics" class="task-metrics"></div>
 
                         <div class="input-group">
                             <label>Ruta a Analizar</label>
                             <div style="display: flex; gap: 10px;">
-                                <input type="text" id="duplicates-path" placeholder="C:\Users\Villa\Documents" style="flex: 1;">
+                                <input type="text" id="duplicates-path" placeholder="" style="flex: 1;">
                                 <button class="btn btn-secondary" onclick="selectFolder('duplicates-path')" style="padding: 12px 20px;">
                                     📁 Seleccionar Carpeta
                                 </button>
@@ -864,6 +954,7 @@
                     <div class="card">
                         <h3>Buscar Archivos Similares</h3>
                         <div id="similar-alert" class="alert"></div>
+                        <div id="similar-metrics" class="task-metrics"></div>
 
                         <div class="input-group">
                             <label>Tipo de Búsqueda</label>
@@ -878,7 +969,7 @@
                         <div class="input-group">
                             <label>Ruta a Analizar</label>
                             <div style="display: flex; gap: 10px;">
-                                <input type="text" id="similar-path" placeholder="C:\Users\Villa\Documents" style="flex: 1;">
+                                <input type="text" id="similar-path" placeholder="" style="flex: 1;">
                                 <button class="btn btn-secondary" onclick="selectFolder('similar-path')" style="padding: 12px 20px;">
                                     📁 Seleccionar Carpeta
                                 </button>
@@ -888,9 +979,9 @@
                         <div class="slider-container">
                             <label>
                                 Umbral de Similitud
-                                <span class="slider-value" id="sim-threshold-display">80%</span>
+                                <span class="slider-value" id="sim-threshold-display">70%</span>
                             </label>
-                            <input type="range" class="slider" id="similar-threshold" min="50" max="100" value="80"
+                            <input type="range" class="slider" id="similar-threshold" min="5" max="100" value="70"
                                    oninput="document.getElementById('sim-threshold-display').textContent = this.value + '%'">
                         </div>
 
@@ -1266,14 +1357,125 @@
         let tauriReady = false;
         let tauriInvoke = null;
         let tauriDialog = null;
+        const taskMonitor = {
+            active: false,
+            cancelled: false,
+            timerId: null,
+            start: 0,
+            label: '',
+            progress: 0,
+        };
+
+        function formatElapsed(ms) {
+            const totalSec = Math.floor(ms / 1000);
+            const m = Math.floor(totalSec / 60)
+                .toString()
+                .padStart(2, '0');
+            const s = (totalSec % 60).toString().padStart(2, '0');
+            return `${m}:${s}`;
+        }
+
+        function updateTaskProgress(percent) {
+            const bar = document.getElementById('task-status-bar');
+            const pct = document.getElementById('task-status-percent');
+            if (!bar || !pct) return;
+            taskMonitor.progress = Math.max(0, Math.min(100, percent));
+            bar.style.width = `${taskMonitor.progress}%`;
+            pct.textContent = `${Math.round(taskMonitor.progress)}%`;
+        }
+
+        function startTask(label) {
+            const container = document.getElementById('task-status');
+            const lbl = document.getElementById('task-status-label');
+            const elapsed = document.getElementById('task-status-elapsed');
+            const bar = document.getElementById('task-status-bar');
+            const stopBtn = document.getElementById('task-status-stop');
+
+            taskMonitor.active = true;
+            taskMonitor.cancelled = false;
+            taskMonitor.start = Date.now();
+            taskMonitor.label = label;
+            taskMonitor.progress = 0;
+
+            lbl.textContent = label;
+            elapsed.textContent = '00:00';
+            bar.classList.remove('done', 'error');
+            updateTaskProgress(0);
+            stopBtn.disabled = false;
+
+            container.classList.add('active');
+        }
+
+        function finishTask(success = true, message) {
+            const container = document.getElementById('task-status');
+            const bar = document.getElementById('task-status-bar');
+            const stopBtn = document.getElementById('task-status-stop');
+            const lbl = document.getElementById('task-status-label');
+
+            if (!taskMonitor.active) return;
+
+            updateTaskProgress(100);
+            bar.classList.add(success ? 'done' : 'error');
+            stopBtn.disabled = true;
+            if (message) {
+                lbl.textContent = message;
+            } else {
+                lbl.textContent = taskMonitor.label;
+            }
+
+            // Ocultar tras un breve delay si terminó
+            if (success) {
+                setTimeout(() => {
+                    container.classList.remove('active');
+                    taskMonitor.active = false;
+                }, 1200);
+            }
+        }
+
+        function cancelTask() {
+            taskMonitor.cancelled = true;
+            const lbl = document.getElementById('task-status-label');
+            lbl.textContent = `${taskMonitor.label} (cancelando)`;
+            document.getElementById('task-status-stop').disabled = true;
+            // Intentar cancelar en backend (cooperativo)
+            // disparar sin esperar para que la UI reaccione al instante
+            try { invoke('cancel_tasks'); } catch (err) { console.warn('Cancel backend failed', err); }
+            finishTask(false, 'Cancelado');
+        }
+
+        function shouldAbortTask() {
+            return taskMonitor.cancelled;
+        }
+
+        function renderMetrics(containerId, items) {
+            const container = document.getElementById(containerId);
+            if (!container) return;
+            container.innerHTML = `
+                <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px;">
+                    ${items
+                        .map(
+                            (item) => `
+                                <div style="background: #0f3460; padding: 10px 12px; border-radius: 8px; text-align: center;">
+                                    <div style="font-size: 18px; font-weight: bold; color: #00d9ff;">${item.value}</div>
+                                    <div style="font-size: 13px; color: #aaa;">${item.label}</div>
+                                </div>
+                            `,
+                        )
+                        .join('')}
+                </div>
+            `;
+        }
 
         async function waitForTauri() {
             console.log('[waitForTauri] Starting...');
             return new Promise((resolve) => {
-                if (window.__TAURI__?.tauri && window.__TAURI__?.dialog) {
+                if (
+                    (window.__TAURI__?.tauri?.invoke || window.__TAURI__?.invoke) &&
+                    (window.__TAURI__?.dialog?.open || window.__TAURI__?.dialog)
+                ) {
                     console.log('[waitForTauri] Tauri API already available!');
                     tauriReady = true;
-                    tauriInvoke = window.__TAURI__.tauri.invoke;
+                    tauriInvoke = window.__TAURI__.tauri?.invoke || window.__TAURI__.invoke;
                     tauriDialog = window.__TAURI__.dialog;
                     resolve();
                     return;
@@ -1281,12 +1483,14 @@
 
                 console.log('[waitForTauri] Waiting for Tauri API...');
                 const checkInterval = setInterval(() => {
-                    if (window.__TAURI__?.tauri && window.__TAURI__?.dialog) {
+                    const invokeFn = window.__TAURI__?.tauri?.invoke || window.__TAURI__?.invoke;
+                    const dialogApi = window.__TAURI__?.dialog;
+                    if (invokeFn && dialogApi) {
                         console.log('[waitForTauri] Tauri API now available!');
                         clearInterval(checkInterval);
                         tauriReady = true;
-                        tauriInvoke = window.__TAURI__.tauri.invoke;
-                        tauriDialog = window.__TAURI__.dialog;
+                        tauriInvoke = invokeFn;
+                        tauriDialog = dialogApi;
                         resolve();
                     }
                 }, 50);
@@ -1338,9 +1542,17 @@
             }
         }
 
-        function switchTab(tabName) {
-            document.querySelectorAll('.nav-item').forEach(item => item.classList.remove('active'));
-            event.currentTarget.classList.add('active');
+        function switchTab(tabName, evt) {
+            const navItems = document.querySelectorAll('.nav-item');
+
+            // En algunos entornos `event` no est�� definido si no se pasa expl��citamente
+            const target =
+                (evt && evt.currentTarget) ||
+                (typeof window !== 'undefined' && window.event ? window.event.currentTarget : null);
+            if (target) {
+                navItems.forEach(item => item.classList.remove('active'));
+                target.classList.add('active');
+            }
 
             document.querySelectorAll('.tab-content').forEach(tab => tab.classList.remove('active'));
             document.getElementById(`tab-${tabName}`).classList.add('active');
@@ -1412,14 +1624,14 @@
 
         async function loadStats() {
             try {
-                const stats = await invoke('get_stats');
-                document.getElementById('stat-files').textContent = stats.total_files.toLocaleString();
-                document.getElementById('stat-size').textContent = stats.total_size_human;
-                document.getElementById('stat-duplicates').textContent = stats.duplicate_groups;
-                document.getElementById('stat-savings').textContent = stats.potential_savings_human;
+                const statsData = await invoke('get_stats');
+                document.getElementById('stat-files').textContent = statsData.total_files.toLocaleString();
+                document.getElementById('stat-size').textContent = statsData.total_size_human;
+                document.getElementById('stat-duplicates').textContent = statsData.duplicate_groups;
+                document.getElementById('stat-savings').textContent = statsData.potential_savings_human;
 
-                if (stats.last_scanned_at) {
-                    const date = new Date(stats.last_scanned_at);
+                if (statsData.last_scanned_at) {
+                    const date = new Date(statsData.last_scanned_at);
                     document.getElementById('info-last-scan').textContent = date.toLocaleString();
                 }
             } catch (error) {
@@ -1490,189 +1702,6 @@
             const folder = element.previousElementSibling;
             folder.classList.toggle('expanded');
             element.classList.toggle('expanded');
-        }
-
-        async function startScan() {
-            const path = document.getElementById('scan-path').value;
-            if (!path.trim()) {
-                showAlert('scanner-alert', 'Por favor selecciona o ingresa una ruta válida', 'error');
-                return;
-            }
-
-            const btn = document.getElementById('btn-scan');
-            const loading = document.getElementById('scan-loading');
-            const results = document.getElementById('scan-results');
-            const treeDiv = document.getElementById('file-tree');
-
-            btn.disabled = true;
-            loading.classList.add('active');
-            results.style.display = 'none';
-            treeDiv.innerHTML = '';
-
-            try {
-                const result = await invoke('scan_directory', { request: { path, incremental: false } });
-
-                document.getElementById('scan-files-count').textContent = result.files_found.toLocaleString();
-                document.getElementById('scan-total-size').textContent = result.total_size_human;
-                document.getElementById('scan-duration').textContent = (result.duration_ms / 1000).toFixed(2) + 's';
-
-                if (result.tree) {
-                    treeDiv.innerHTML = '<h4 style="color: #00d9ff; margin-bottom: 15px;">Estructura de archivos — ' +
-                        result.files_found.toLocaleString('es-ES') +
-                        ' elementos</h4>' +
-                        buildFileTree(result.tree);
-                } else {
-                    treeDiv.innerHTML = '<p style="color: #aaa;">No se encontraron archivos para representar en la vista de árbol.</p>';
-                }
-
-                results.style.display = 'block';
-                showAlert('scanner-alert', `Escaneo completado: ${result.files_found} archivos encontrados`, 'success');
-
-                updateCurrentPath(path);
-                loadStats();
-            } catch (error) {
-                showAlert('scanner-alert', 'Error al escanear: ' + error, 'error');
-            } finally {
-                btn.disabled = false;
-                loading.classList.remove('active');
-            }
-        }
-
-        async function findDuplicates() {
-            const path = document.getElementById('duplicates-path').value;
-            const minSize = parseInt(document.getElementById('duplicates-min-size').value);
-
-            if (!path.trim()) {
-                showAlert('duplicates-alert', 'Por favor selecciona o ingresa una ruta válida', 'error');
-                return;
-            }
-
-            const btn = document.getElementById('btn-find-duplicates');
-            const loading = document.getElementById('duplicates-loading');
-            const resultsDiv = document.getElementById('duplicates-results');
-
-            btn.disabled = true;
-            loading.classList.add('active');
-            resultsDiv.innerHTML = '';
-
-            try {
-                const groups = await invoke('find_duplicates', {
-                    request: { path, min_size_mb: minSize }
-                });
-
-                if (groups.length === 0) {
-                    resultsDiv.innerHTML = '<p style="color: #aaa; text-align: center;">No se encontraron archivos duplicados.</p>';
-                } else {
-                    resultsDiv.innerHTML = `<h3>Se encontraron ${groups.length} grupos de duplicados</h3>`;
-                    groups.forEach((group, idx) => {
-                        resultsDiv.innerHTML += renderGroupItem(group, 'duplicate', idx);
-                    });
-                }
-                updateCurrentPath(path);
-                showAlert('duplicates-alert', `Se encontraron ${groups.length} grupos de duplicados`, 'success');
-                loadStats();
-            } catch (error) {
-                showAlert('duplicates-alert', 'Error al buscar duplicados: ' + error, 'error');
-            } finally {
-                btn.disabled = false;
-                loading.classList.remove('active');
-            }
-        }
-
-        async function findSimilar() {
-            const type = document.getElementById('similar-type').value;
-            const path = document.getElementById('similar-path').value;
-            const threshold = parseInt(document.getElementById('similar-threshold').value) / 100;
-
-            if (!path.trim()) {
-                showAlert('similar-alert', 'Por favor selecciona o ingresa una ruta válida', 'error');
-                return;
-            }
-
-            const btn = document.getElementById('btn-find-similar');
-            const loading = document.getElementById('similar-loading');
-            const resultsDiv = document.getElementById('similar-results');
-
-            btn.disabled = true;
-            loading.classList.add('active');
-            resultsDiv.innerHTML = '';
-
-            try {
-                let command;
-                let typeLabel;
-                if (type === 'documents') {
-                    command = 'find_similar_documents';
-                    typeLabel = 'documentos';
-                } else if (type === 'images') {
-                    command = 'find_similar_images';
-                    typeLabel = 'imágenes';
-                } else if (type === 'videos') {
-                    command = 'find_similar_videos';
-                    typeLabel = 'videos';
-                } else if (type === 'audio') {
-                    command = 'find_similar_audio';
-                    typeLabel = 'audio';
-                }
-
-                console.log('Buscando similares:', command, path, threshold);
-
-                const groups = await invoke(command, {
-                    request: { path, threshold }
-                }).catch(err => {
-                    // Capturar error inmediatamente para evitar crash
-                    console.error('Error en invoke:', err);
-                    throw err;
-                });
-
-                if (!groups || groups.length === 0) {
-                    resultsDiv.innerHTML = '<p style="color: #aaa; text-align: center;">No se encontraron archivos similares.</p>';
-                    showAlert('similar-alert', 'No se encontraron archivos similares', 'info');
-                } else {
-                    resultsDiv.innerHTML = `<h3>Se encontraron ${groups.length} grupos similares</h3>`;
-                    groups.forEach((group, idx) => {
-                        resultsDiv.innerHTML += renderGroupItem(group, 'similar', idx);
-                    });
-                    showAlert('similar-alert', `Se encontraron ${groups.length} grupos similares`, 'success');
-                }
-                updateCurrentPath(path);
-            } catch (error) {
-                console.error('Error completo:', error);
-                const errorMessage = error ? String(error) : 'Error desconocido';
-
-                // Manejar errores específicos
-                if (errorMessage.includes('temporarily disabled') || errorMessage.includes('Video similarity')) {
-                    resultsDiv.innerHTML = `
-                        <div style="background: rgba(255, 193, 7, 0.1); border-left: 4px solid #ffc107; padding: 20px; border-radius: 8px; margin-top: 20px;">
-                            <h4 style="color: #ffc107; margin-bottom: 10px;">⚠️ Funcionalidad Temporalmente Deshabilitada</h4>
-                            <p style="color: #aaa; margin-bottom: 10px;">La búsqueda de videos similares está temporalmente deshabilitada debido a configuración de FFmpeg.</p>
-                            <p style="color: #888; font-size: 13px;">Por favor, intenta con otro tipo de búsqueda (documentos, imágenes o audio).</p>
-                        </div>
-                    `;
-                    showAlert('similar-alert', 'La búsqueda de videos está temporalmente deshabilitada', 'error');
-                } else if (errorMessage.includes('scan') || errorMessage.includes('escaneo')) {
-                    resultsDiv.innerHTML = `
-                        <div style="background: rgba(0, 217, 255, 0.1); border-left: 4px solid #00d9ff; padding: 20px; border-radius: 8px; margin-top: 20px;">
-                            <h4 style="color: #00d9ff; margin-bottom: 10px;">ℹ️ Escaneo Requerido</h4>
-                            <p style="color: #aaa; margin-bottom: 15px;">Debes escanear el directorio primero antes de buscar archivos similares.</p>
-                            <button class="btn" onclick="switchTab('scanner')">🔍 Ir a Escaneo</button>
-                        </div>
-                    `;
-                    showAlert('similar-alert', 'Debes escanear el directorio primero', 'error');
-                } else {
-                    resultsDiv.innerHTML = `
-                        <div style="background: rgba(255, 107, 107, 0.1); border-left: 4px solid #ff6b6b; padding: 20px; border-radius: 8px; margin-top: 20px;">
-                            <h4 style="color: #ff6b6b; margin-bottom: 10px;">❌ Error al Buscar Archivos Similares</h4>
-                            <p style="color: #aaa; margin-bottom: 10px;">${escapeHtml(errorMessage)}</p>
-                            <p style="color: #888; font-size: 13px;">Verifica que el directorio existe y que tienes permisos de lectura.</p>
-                        </div>
-                    `;
-                    showAlert('similar-alert', 'Error al buscar similares: ' + errorMessage, 'error');
-                }
-                console.error('Error finding similar files:', error);
-            } finally {
-                btn.disabled = false;
-                loading.classList.remove('active');
-            }
         }
 
         function renderGroupItem(group, type, idx) {
@@ -2328,8 +2357,8 @@
 
             // Obtener archivos del snapshot
             try {
-                const stats = await invoke('get_stats');
-                if (!stats.last_scanned_path) {
+                const statsSnapshot = await invoke('get_stats');
+                if (!statsSnapshot.last_scanned_path) {
                     showAlert('batch-alert', 'Debes realizar un escaneo primero', 'error');
                     return;
                 }
@@ -2518,20 +2547,20 @@
 
             // Check if there's a scanned directory
             try {
-                const stats = await invoke('get_stats');
-                if (!stats.last_scanned_path) {
+                const statsQuick = await invoke('get_stats');
+                if (!statsQuick.last_scanned_path) {
                     resultsDiv.innerHTML = `
                         <div style="background: rgba(0, 217, 255, 0.1); border-left: 4px solid #00d9ff; padding: 20px; border-radius: 8px; margin-top: 20px;">
                             <h4 style="color: #00d9ff; margin-bottom: 10px;">ℹ️ Escaneo Requerido</h4>
                             <p style="color: #aaa; margin-bottom: 15px;">Primero debes escanear un directorio antes de buscar archivos similares.</p>
-                            <button class="btn" onclick="switchTab('scanner')">🔍 Ir a Escaneo</button>
+                            <button class="btn" onclick="switchTab('scanner', event)">🔍 Ir a Escaneo</button>
                         </div>
                     `;
                     showAlert('search-alert', 'Debes escanear un directorio primero', 'error');
                     return;
                 }
 
-                const path = stats.last_scanned_path;
+                const path = statsQuick.last_scanned_path;
 
                 loading.classList.add('active');
                 resultsDiv.innerHTML = '';
@@ -2540,26 +2569,37 @@
                 if (type === 'documents') {
                     command = 'find_similar_documents';
                     typeLabel = 'documentos';
-                    threshold = 0.8;
+                    threshold = 0.70;
                 } else if (type === 'images') {
                     command = 'find_similar_images';
                     typeLabel = 'imágenes';
-                    threshold = 0.85;
+                    threshold = 0.75;
                 } else if (type === 'audio') {
                     command = 'find_similar_audio';
                     typeLabel = 'audio';
-                    threshold = 0.75;
+                    threshold = 0.70;
                 }
 
-                const groups = await invoke(command, {
+                const response = await invoke(command, {
                     request: { path, threshold }
                 });
+
+                // Manejar tanto el formato nuevo (con stats) como el antiguo (array directo)
+                const groups = response.groups || response;
+                const statsSearch = response.stats;
 
                 if (groups.length === 0) {
                     resultsDiv.innerHTML = `<p style="color: #aaa; text-align: center;">No se encontraron ${typeLabel} similares.</p>`;
                     showAlert('search-alert', `No se encontraron ${typeLabel} similares`, 'info');
                 } else {
-                    let html = `<h3>Se encontraron ${groups.length} grupos de ${typeLabel} similares</h3><div style="margin-top: 20px;">`;
+                    let statsInfo = '';
+                    if (statsSearch) {
+                        statsInfo = `<p style="color: #888; font-size: 0.9em; margin: 10px 0;">
+                            ${statsSearch.files_processed} archivos procesados, ${statsSearch.files_skipped} omitidos,
+                            ${statsSearch.groups_found} grupos encontrados (umbral: ${(statsSearch.threshold_used * 100).toFixed(0)}%)
+                        </p>`;
+                    }
+                    let html = `<h3>Se encontraron ${groups.length} grupos de ${typeLabel} similares</h3>${statsInfo}<div style="margin-top: 20px;">`;
                     groups.forEach((group, idx) => {
                         html += renderGroupItem(group, 'similar', idx);
                     });
@@ -2575,7 +2615,7 @@
                         <div style="background: rgba(0, 217, 255, 0.1); border-left: 4px solid #00d9ff; padding: 20px; border-radius: 8px; margin-top: 20px;">
                             <h4 style="color: #00d9ff; margin-bottom: 10px;">ℹ️ Escaneo Requerido</h4>
                             <p style="color: #aaa; margin-bottom: 15px;">Debes escanear el directorio primero antes de buscar archivos similares.</p>
-                            <button class="btn" onclick="switchTab('scanner')">🔍 Ir a Escaneo</button>
+                            <button class="btn" onclick="switchTab('scanner', event)">🔍 Ir a Escaneo</button>
                         </div>
                     `;
                     showAlert('search-alert', 'Debes escanear el directorio primero', 'error');
@@ -2752,13 +2792,13 @@
 
             // Check if there's a scanned directory
             try {
-                const stats = await invoke('get_stats');
-                if (!stats.last_scanned_path) {
+                const devStats = await invoke('get_stats');
+                if (!devStats.last_scanned_path) {
                     document.getElementById('devmode-results').innerHTML = `
                         <div style="background: rgba(0, 217, 255, 0.1); border-left: 4px solid #00d9ff; padding: 20px; border-radius: 8px; margin-top: 20px;">
                             <h4 style="color: #00d9ff; margin-bottom: 10px;">Escaneo Requerido</h4>
                             <p style="color: #aaa; margin-bottom: 15px;">Primero debes escanear un directorio antes de buscar artefactos de desarrollo.</p>
-                            <button class="btn" onclick="switchTab('scanner')">🔍 Ir a Escaneo</button>
+                            <button class="btn" onclick="switchTab('scanner', event)">🔍 Ir a Escaneo</button>
                         </div>
                     `;
                     showAlert('devmode-alert', 'Debes escanear un directorio primero', 'error');
@@ -2801,7 +2841,7 @@
                         <div style="background: rgba(0, 217, 255, 0.1); border-left: 4px solid #00d9ff; padding: 20px; border-radius: 8px; margin-top: 20px;">
                             <h4 style="color: #00d9ff; margin-bottom: 10px;">Escaneo Requerido</h4>
                             <p style="color: #aaa; margin-bottom: 15px;">Debes escanear el directorio primero antes de buscar artefactos.</p>
-                            <button class="btn" onclick="switchTab('scanner')">🔍 Ir a Escaneo</button>
+                            <button class="btn" onclick="switchTab('scanner', event)">🔍 Ir a Escaneo</button>
                         </div>
                     `;
                 } else {
@@ -3010,6 +3050,228 @@
             await loadStats();
             console.log('[Init] Initialization complete!');
         });
+
+        const stopButton = document.getElementById('task-status-stop');
+        if (stopButton) {
+            stopButton.addEventListener('click', cancelTask);
+        }
+
+        // === Overrides con progreso y métricas ===
+        async function startScan() {
+            const path = document.getElementById('scan-path').value;
+            if (!path.trim()) {
+                showAlert('scanner-alert', 'Por favor selecciona o ingresa una ruta válida', 'error');
+                return;
+            }
+
+            const t0 = performance.now();
+            const btn = document.getElementById('btn-scan');
+            const loading = document.getElementById('scan-loading');
+            const results = document.getElementById('scan-results');
+            const treeDiv = document.getElementById('file-tree');
+
+            btn.disabled = true;
+            loading.classList.add('active');
+            results.style.display = 'none';
+            treeDiv.innerHTML = '';
+            startTask('Escanear');
+            updateTaskProgress(10);
+
+            try {
+                const result = await invoke('scan_directory', { request: { path, incremental: false } });
+                updateTaskProgress(60);
+
+                if (shouldAbortTask()) {
+                    showAlert('scanner-alert', 'Escaneo cancelado.', 'info');
+                    finishTask(false, 'Escaneo cancelado');
+                    return;
+                }
+
+                document.getElementById('scan-files-count').textContent = result.files_found.toLocaleString();
+                document.getElementById('scan-total-size').textContent = result.total_size_human;
+                document.getElementById('scan-duration').textContent = (result.duration_ms / 1000).toFixed(2) + 's';
+                // Mostrar métricas solo una vez (usamos el resumen ya visible)
+
+                if (result.tree) {
+                    treeDiv.innerHTML =
+                        '<h4 style="color: #00d9ff; margin-bottom: 15px;">Estructura de archivos · ' +
+                        result.files_found.toLocaleString('es-ES') +
+                        ' elementos</h4>' +
+                        buildFileTree(result.tree);
+                } else {
+                    treeDiv.innerHTML = '<p style="color: #aaa;">No se encontraron archivos para representar en la vista de árbol.</p>';
+                }
+
+                results.style.display = 'block';
+                updateCurrentPath(path);
+                loadStats();
+                updateTaskProgress(100);
+                finishTask(true, 'Escaneo completo');
+            } catch (error) {
+                showAlert('scanner-alert', 'Error al escanear: ' + error, 'error');
+                finishTask(false, 'Escaneo falló');
+            } finally {
+                btn.disabled = false;
+                loading.classList.remove('active');
+            }
+        }
+
+        async function findDuplicates() {
+            const path = document.getElementById('duplicates-path').value;
+            const minSize = parseInt(document.getElementById('duplicates-min-size').value);
+
+            if (!path.trim()) {
+                showAlert('duplicates-alert', 'Por favor selecciona o ingresa una ruta válida', 'error');
+                return;
+            }
+
+            const t0 = performance.now();
+            const btn = document.getElementById('btn-find-duplicates');
+            const loading = document.getElementById('duplicates-loading');
+            const resultsDiv = document.getElementById('duplicates-results');
+
+            btn.disabled = true;
+            loading.classList.add('active');
+            resultsDiv.innerHTML = '';
+            startTask('Duplicados');
+            updateTaskProgress(10);
+
+            try {
+                const groups = await invoke('find_duplicates', {
+                    request: { path, min_size_mb: minSize }
+                });
+                updateTaskProgress(60);
+
+                if (shouldAbortTask()) {
+                    showAlert('duplicates-alert', 'Búsqueda de duplicados cancelada.', 'info');
+                    finishTask(false, 'Duplicados cancelado');
+                    return;
+                }
+
+                renderMetrics('duplicates-metrics', [
+                    { value: groups.length.toLocaleString(), label: 'Grupos encontrados' },
+                    { value: minSize + ' MB', label: 'Tamaño mínimo' },
+                    { value: ((performance.now() - t0) / 1000).toFixed(2) + 's', label: 'Duración' },
+                ]);
+
+                if (groups.length === 0) {
+                    resultsDiv.innerHTML = '<p style="color: #aaa; text-align: center;">No se encontraron archivos duplicados.</p>';
+                } else {
+                    resultsDiv.innerHTML = `<h3>Se encontraron ${groups.length} grupos de duplicados</h3>`;
+                    groups.forEach((group, idx) => {
+                        resultsDiv.innerHTML += renderGroupItem(group, 'duplicate', idx);
+                    });
+                }
+                updateCurrentPath(path);
+                showAlert('duplicates-alert', `Se encontraron ${groups.length} grupos de duplicados`, 'success');
+                loadStats();
+                updateTaskProgress(100);
+                finishTask(true, 'Duplicados completos');
+            } catch (error) {
+                showAlert('duplicates-alert', 'Error al buscar duplicados: ' + error, 'error');
+                finishTask(false, 'Duplicados falló');
+            } finally {
+                btn.disabled = false;
+                loading.classList.remove('active');
+            }
+        }
+
+        async function findSimilar() {
+            const type = document.getElementById('similar-type').value;
+            const path = document.getElementById('similar-path').value;
+            const threshold = parseInt(document.getElementById('similar-threshold').value) / 100;
+
+            if (!path.trim()) {
+                showAlert('similar-alert', 'Por favor selecciona o ingresa una ruta válida', 'error');
+                return;
+            }
+
+            const t0 = performance.now();
+            const btn = document.getElementById('btn-find-similar');
+            const loading = document.getElementById('similar-loading');
+            const resultsDiv = document.getElementById('similar-results');
+
+            btn.disabled = true;
+            loading.classList.add('active');
+            resultsDiv.innerHTML = '';
+            startTask('Similares');
+            updateTaskProgress(10);
+
+            try {
+                let command;
+                let typeLabel;
+                if (type === 'documents') {
+                    command = 'find_similar_documents';
+                    typeLabel = 'documentos';
+                } else if (type === 'images') {
+                    command = 'find_similar_images';
+                    typeLabel = 'imágenes';
+                } else if (type === 'videos') {
+                    command = 'find_similar_videos';
+                    typeLabel = 'videos';
+                } else if (type === 'audio') {
+                    command = 'find_similar_audio';
+                    typeLabel = 'audio';
+                }
+
+                const response = await invoke(command, {
+                    request: { path, threshold }
+                });
+                updateTaskProgress(60);
+
+                // Manejar tanto el formato nuevo (con stats) como el antiguo (array directo)
+                const groups = response.groups || response;
+                const statsSimilar = response.stats;
+
+                if (shouldAbortTask()) {
+                    showAlert('similar-alert', 'Búsqueda de similares cancelada.', 'info');
+                    finishTask(false, 'Similares cancelado');
+                    return;
+                }
+
+                renderMetrics('similar-metrics', [
+                    { value: groups.length.toLocaleString(), label: 'Grupos encontrados' },
+                    { value: typeLabel ?? 'N/A', label: 'Tipo' },
+                    { value: ((performance.now() - t0) / 1000).toFixed(2) + 's', label: 'Duración' },
+                ]);
+
+                if (!groups || groups.length === 0) {
+                    resultsDiv.innerHTML = '<p style="color: #aaa; text-align: center;">No se encontraron archivos similares.</p>';
+                    showAlert('similar-alert', 'No se encontraron archivos similares', 'info');
+                } else {
+                    let statsInfo = '';
+                    if (statsSimilar) {
+                        statsInfo = `<p style="color: #888; font-size: 0.9em; margin: 10px 0;">
+                            ${statsSimilar.files_processed} archivos procesados, ${statsSimilar.files_skipped} omitidos,
+                            ${statsSimilar.groups_found} grupos encontrados (umbral: ${(statsSimilar.threshold_used * 100).toFixed(0)}%)
+                        </p>`;
+                    }
+                    resultsDiv.innerHTML = `<h3>Se encontraron ${groups.length} grupos similares</h3>${statsInfo}`;
+                    groups.forEach((group, idx) => {
+                        resultsDiv.innerHTML += renderGroupItem(group, 'similar', idx);
+                    });
+                    showAlert('similar-alert', `Se encontraron ${groups.length} grupos similares`, 'success');
+                }
+                updateCurrentPath(path);
+                updateTaskProgress(100);
+                finishTask(true, 'Similares completos');
+            } catch (error) {
+                const errorMessage = error ? String(error) : 'Error desconocido';
+                resultsDiv.innerHTML = `
+                    <div style="background: rgba(255, 107, 107, 0.1); border-left: 4px solid #ff6b6b; padding: 20px; border-radius: 8px; margin-top: 20px;">
+                        <h4 style="color: #ff6b6b; margin-bottom: 10px;">Error al Buscar Archivos Similares</h4>
+                        <p style="color: #aaa; margin-bottom: 10px;">${escapeHtml(errorMessage)}</p>
+                        <p style="color: #888; font-size: 13px;">Verifica que el directorio existe y que tienes permisos de lectura.</p>
+                    </div>
+                `;
+                showAlert('similar-alert', 'Error al buscar similares: ' + errorMessage, 'error');
+                finishTask(false, 'Similares falló');
+            } finally {
+                btn.disabled = false;
+                loading.classList.remove('active');
+            }
+        }
     </script>
 </body>
 </html>
+

@@ -17,6 +17,8 @@ use std::{
     panic::AssertUnwindSafe,
     path::{Path, PathBuf},
     process::Command,
+    sync::atomic::{AtomicBool, Ordering},
+    sync::Arc,
     time::Instant,
 };
 
@@ -84,6 +86,7 @@ struct AppState {
     audio_groups: RwLock<Vec<DuplicateGroup>>,
     clean_preview: RwLock<Vec<CleanableFile>>,
     settings: RwLock<GuiSettings>,
+    cancel_flag: Arc<AtomicBool>,
 }
 
 impl Default for AppState {
@@ -96,6 +99,7 @@ impl Default for AppState {
             audio_groups: RwLock::new(Vec::new()),
             clean_preview: RwLock::new(Vec::new()),
             settings: RwLock::new(GuiSettings::default()),
+            cancel_flag: Arc::new(AtomicBool::new(false)),
         }
     }
 }
@@ -363,6 +367,21 @@ struct GroupSummary {
 }
 
 #[derive(Debug, Serialize)]
+struct SimilarityAnalysisResponse {
+    groups: Vec<GroupSummary>,
+    stats: SimilarityStats,
+}
+
+#[derive(Debug, Serialize)]
+struct SimilarityStats {
+    files_scanned: usize,
+    files_processed: usize,
+    files_skipped: usize,
+    groups_found: usize,
+    threshold_used: f32,
+}
+
+#[derive(Debug, Serialize)]
 struct FileSummary {
     path: String,
     size_bytes: u64,
@@ -507,10 +526,10 @@ impl GroupSummary {
     }
 }
 
-async fn perform_scan(path: PathBuf) -> CoreResult<ScanSnapshot> {
+async fn perform_scan(path: PathBuf, cancel: Arc<AtomicBool>) -> CoreResult<ScanSnapshot> {
     tauri::async_runtime::spawn_blocking(move || {
         let scanner = Scanner::new();
-        let files = scanner.scan(&path)?;
+        let files = scanner.scan_with_cancel(&path, Some(&cancel))?;
         let total_size = files.iter().map(|entry| entry.metadata.size.0).sum();
 
         Ok(ScanSnapshot {
@@ -646,7 +665,7 @@ async fn ensure_snapshot(state: &AppState, path: &Path) -> Result<(), String> {
     };
 
     if needs_scan {
-        let snapshot = perform_scan(path.to_path_buf())
+        let snapshot = perform_scan(path.to_path_buf(), state.cancel_flag.clone())
             .await
             .map_err(|err| err.to_string())?;
 
@@ -767,14 +786,14 @@ async fn scan_directory(
 ) -> Result<ScanResponse, String> {
     let path = PathBuf::from(&request.path);
     let timer = Instant::now();
+    state.cancel_flag.store(false, Ordering::Relaxed);
 
-    let snapshot = perform_scan(path.clone())
+    let snapshot = perform_scan(path.clone(), state.cancel_flag.clone())
         .await
         .map_err(|err| err.to_string())?;
 
     let files_found = snapshot.files.len();
     let total_size = snapshot.total_size;
-    let duration_ms = timer.elapsed().as_millis() as u64;
 
     let tree = build_file_tree(&path, &snapshot.files);
 
@@ -786,6 +805,9 @@ async fn scan_directory(
     state.document_groups.write().await.clear();
     state.image_groups.write().await.clear();
     state.audio_groups.write().await.clear();
+
+    // Mide la duraci��n real incluyendo el armado del tree y la escritura de estado
+    let duration_ms = timer.elapsed().as_millis() as u64;
 
     Ok(ScanResponse {
         files_found,
@@ -803,6 +825,7 @@ async fn find_duplicates(
     request: DuplicateRequest,
 ) -> Result<Vec<GroupSummary>, String> {
     let path = PathBuf::from(&request.path);
+    state.cancel_flag.store(false, Ordering::Relaxed);
     ensure_snapshot(&state, &path).await?;
 
     let default_min_size = {
@@ -1186,8 +1209,9 @@ async fn update_settings(
 async fn find_similar_documents(
     state: State<'_, AppState>,
     request: SimilarDocumentsRequest,
-) -> Result<Vec<GroupSummary>, String> {
+) -> Result<SimilarityAnalysisResponse, String> {
     let path = PathBuf::from(&request.path);
+    state.cancel_flag.store(false, Ordering::Relaxed);
     ensure_snapshot(&state, &path).await?;
 
     let snapshot_guard = state.snapshot.read().await;
@@ -1195,9 +1219,23 @@ async fn find_similar_documents(
         .as_ref()
         .ok_or_else(|| "Debes realizar un escaneo primero".to_string())?;
     let files = snapshot.files.clone();
+    let total_files = files.len();
     drop(snapshot_guard);
 
-    let threshold = request.threshold.unwrap_or(0.8);
+    let threshold = request.threshold.unwrap_or(0.70);
+
+    // Contar archivos de documentos soportados
+    let supported_extensions = limpiador_similar::DocumentSimilarityFinder::supported_extensions();
+    let document_files = files.iter()
+        .filter(|f| {
+            f.path.as_path()
+                .extension()
+                .and_then(|ext| ext.to_str())
+                .map(|ext| supported_extensions.contains(&ext.to_ascii_lowercase().as_str()))
+                .unwrap_or(false)
+        })
+        .count();
+
     let files_for_task = files;
     let groups = run_similarity_task(
         move || async move {
@@ -1209,25 +1247,42 @@ async fn find_similar_documents(
     )
     .await?;
 
+    if state.cancel_flag.load(Ordering::Relaxed) {
+        return Err("Operación cancelada por el usuario".to_string());
+    }
+
     let summaries: Vec<GroupSummary> = groups
         .iter()
         .map(|group| GroupSummary::from_duplicate_group(group, "documents"))
         .collect();
+
+    let processed_files: usize = groups.iter().map(|g| g.files.len()).sum();
+    let stats = SimilarityStats {
+        files_scanned: total_files,
+        files_processed: document_files,
+        files_skipped: total_files.saturating_sub(document_files),
+        groups_found: groups.len(),
+        threshold_used: threshold,
+    };
 
     {
         let mut guard = state.document_groups.write().await;
         *guard = groups;
     }
 
-    Ok(summaries)
+    Ok(SimilarityAnalysisResponse {
+        groups: summaries,
+        stats,
+    })
 }
 
 #[tauri::command]
 async fn find_similar_images(
     state: State<'_, AppState>,
     request: SimilarImagesRequest,
-) -> Result<Vec<GroupSummary>, String> {
+) -> Result<SimilarityAnalysisResponse, String> {
     let path = PathBuf::from(&request.path);
+    state.cancel_flag.store(false, Ordering::Relaxed);
     ensure_snapshot(&state, &path).await?;
 
     let snapshot_guard = state.snapshot.read().await;
@@ -1235,9 +1290,27 @@ async fn find_similar_images(
         .as_ref()
         .ok_or_else(|| "Debes realizar un escaneo primero".to_string())?;
     let files = snapshot.files.clone();
+    let total_files = files.len();
     drop(snapshot_guard);
 
-    let threshold = request.threshold.unwrap_or(0.85);
+    let threshold = request.threshold.unwrap_or(0.75);
+
+    // Contar archivos de imagen soportados
+    const IMAGE_EXTENSIONS: &[&str] = &[
+        "jpg", "jpeg", "png", "gif", "bmp", "webp", "tiff", "tif", "avif", "heic",
+        "ico", "svg", "psd", "raw", "cr2", "nef", "arw", "dng", "orf", "rw2",
+        "jxl", "jp2", "jpx", "j2k",
+    ];
+    let image_files = files.iter()
+        .filter(|f| {
+            f.path.as_path()
+                .extension()
+                .and_then(|ext| ext.to_str())
+                .map(|ext| IMAGE_EXTENSIONS.contains(&ext.to_ascii_lowercase().as_str()))
+                .unwrap_or(false)
+        })
+        .count();
+
     let files_for_task = files;
     let groups = run_similarity_task(
         move || async move {
@@ -1249,17 +1322,32 @@ async fn find_similar_images(
     )
     .await?;
 
+    if state.cancel_flag.load(Ordering::Relaxed) {
+        return Err("Operaci7n cancelada por el usuario".to_string());
+    }
+
     let summaries: Vec<GroupSummary> = groups
         .iter()
         .map(|group| GroupSummary::from_duplicate_group(group, "images"))
         .collect();
+
+    let stats = SimilarityStats {
+        files_scanned: total_files,
+        files_processed: image_files,
+        files_skipped: total_files.saturating_sub(image_files),
+        groups_found: groups.len(),
+        threshold_used: threshold,
+    };
 
     {
         let mut guard = state.image_groups.write().await;
         *guard = groups;
     }
 
-    Ok(summaries)
+    Ok(SimilarityAnalysisResponse {
+        groups: summaries,
+        stats,
+    })
 }
 
 #[tauri::command]
@@ -1268,6 +1356,7 @@ async fn find_similar_audio(
     request: SimilarAudioRequest,
 ) -> Result<Vec<GroupSummary>, String> {
     let path = PathBuf::from(&request.path);
+    state.cancel_flag.store(false, Ordering::Relaxed);
     ensure_snapshot(&state, &path).await?;
 
     let snapshot_guard = state.snapshot.read().await;
@@ -1291,6 +1380,10 @@ async fn find_similar_audio(
         "audio",
     )
     .await?;
+
+    if state.cancel_flag.load(Ordering::Relaxed) {
+        return Err("Operación cancelada por el usuario".to_string());
+    }
 
     let summaries: Vec<GroupSummary> = groups
         .iter()
@@ -1922,6 +2015,12 @@ fn get_system_info() -> SystemInfo {
     }
 }
 
+#[tauri::command]
+fn cancel_tasks(state: State<'_, AppState>) -> Result<(), String> {
+    state.cancel_flag.store(true, Ordering::Relaxed);
+    Ok(())
+}
+
 // ============================================================================
 // Dev Mode Commands
 // ============================================================================
@@ -2214,6 +2313,7 @@ fn main() {
             update_settings,
             get_stats,
             get_system_info,
+            cancel_tasks,
             analyze_compression_candidates,
             compress_file,
             list_snapshot_files,

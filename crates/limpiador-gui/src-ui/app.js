@@ -437,12 +437,23 @@ async function runDocumentAnalysis() {
   dom.documentsThresholdLabel.textContent = dom.documentsThreshold.value;
   setButtonLoading(dom.documentsButton, true, "Analizando documentos…");
   try {
-    const groups = await tauriInvoke("find_similar_documents", {
+    const response = await tauriInvoke("find_similar_documents", {
       request: { path, threshold },
     });
+
+    // Manejar tanto el formato nuevo (con stats) como el antiguo (array directo)
+    const groups = response.groups || response;
+    const stats = response.stats;
+
+    // Mostrar estadísticas detalladas si están disponibles
+    let statsMessage = "Análisis de documentos completado.";
+    if (stats) {
+      statsMessage = `Análisis completado: ${stats.files_processed} documentos procesados, ${stats.files_skipped} omitidos, ${stats.groups_found} grupos encontrados (umbral: ${(stats.threshold_used * 100).toFixed(0)}%)`;
+    }
+
     renderSimilarityGroups(dom.documentsResults, groups, "No encontramos documentos similares con ese umbral.");
     await refreshStats();
-    showToast("Análisis de documentos completado.");
+    showToast(statsMessage);
   } catch (error) {
     console.error(error);
     showToast(error?.message ?? "No se pudieron analizar los documentos.", "error");
@@ -464,12 +475,23 @@ async function runImageAnalysis() {
   dom.imagesThresholdLabel.textContent = dom.imagesThreshold.value;
   setButtonLoading(dom.imagesButton, true, "Analizando imágenes…");
   try {
-    const groups = await tauriInvoke("find_similar_images", {
+    const response = await tauriInvoke("find_similar_images", {
       request: { path, threshold },
     });
+
+    // Manejar tanto el formato nuevo (con stats) como el antiguo (array directo)
+    const groups = response.groups || response;
+    const stats = response.stats;
+
+    // Mostrar estadísticas detalladas si están disponibles
+    let statsMessage = "Análisis de imágenes completado.";
+    if (stats) {
+      statsMessage = `Análisis completado: ${stats.files_processed} imágenes procesadas, ${stats.files_skipped} omitidas, ${stats.groups_found} grupos encontrados (umbral: ${(stats.threshold_used * 100).toFixed(0)}%)`;
+    }
+
     renderSimilarityGroups(dom.imagesResults, groups, "No hay imágenes similares con el umbral actual.");
     await refreshStats();
-    showToast("Análisis de imágenes completado.");
+    showToast(statsMessage);
   } catch (error) {
     console.error(error);
     showToast(error?.message ?? "No se pudieron analizar las imágenes.", "error");

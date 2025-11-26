@@ -35,8 +35,8 @@ use tracing::{debug, info, warn};
 use uuid::Uuid;
 use xxhash_rust::xxh3::{xxh3_64, xxh3_64_with_seed};
 
-const DEFAULT_THRESHOLD: f32 = 0.82;
-const DEFAULT_MIN_TOKENS: usize = 24;
+const DEFAULT_THRESHOLD: f32 = 0.70;
+const DEFAULT_MIN_TOKENS: usize = 10;
 const DEFAULT_SHINGLE_SIZE: usize = 4;
 const MINHASH_SIZE: usize = 128;
 const MINHASH_BANDS: usize = 16;
@@ -130,6 +130,7 @@ impl DocumentSimilarityFinder {
         &[
             "txt", "md", "markdown", "rst", "log", "ini", "cfg", "json", "yaml", "yml", "toml",
             "html", "htm", "xhtml", "xml", "pdf", "docx", "odt", "rtf",
+            "csv", "tsv", "tex", "epub", "doc", "pages", "numbers", "key",
         ]
     }
 
@@ -414,19 +415,40 @@ impl DocumentSimilarityFinder {
             threshold
         );
 
+        use std::sync::atomic::{AtomicUsize, Ordering};
+
+        let processed = AtomicUsize::new(0);
+        let skipped_short = AtomicUsize::new(0);
+        let skipped_errors = AtomicUsize::new(0);
+
         let fingerprints: Vec<DocumentFingerprint> = filtered
             .into_par_iter()
             .filter_map(|file| match self.process_entry(file) {
-                Ok(Some(fp)) => Some(fp),
-                Ok(None) => None,
+                Ok(Some(fp)) => {
+                    processed.fetch_add(1, Ordering::Relaxed);
+                    Some(fp)
+                }
+                Ok(None) => {
+                    skipped_short.fetch_add(1, Ordering::Relaxed);
+                    None
+                }
                 Err(err) => {
                     warn!("Error procesando documento: {}", err);
+                    skipped_errors.fetch_add(1, Ordering::Relaxed);
                     None
                 }
             })
             .collect();
 
+        info!(
+            "Document processing: {} analyzed, {} too short, {} errors",
+            processed.load(Ordering::Relaxed),
+            skipped_short.load(Ordering::Relaxed),
+            skipped_errors.load(Ordering::Relaxed)
+        );
+
         if fingerprints.len() < 2 {
+            info!("Not enough documents to compare (need at least 2 valid documents)");
             return Ok(Vec::new());
         }
 
@@ -663,9 +685,20 @@ fn extract_html_text(path: &Path) -> Result<String> {
 }
 
 fn extract_pdf_text(path: &Path) -> Result<String> {
-    pdf_extract::extract_text(path).map_err(|err| Error::DocumentProcessingError {
-        reason: format!("Error al leer PDF {}: {}", path.display(), err),
-    })
+    // pdf-extract puede hacer panic en PDFs corruptos; lo encapsulamos
+    let result = std::panic::catch_unwind(|| pdf_extract::extract_text(path));
+    match result {
+        Ok(Ok(text)) => Ok(text),
+        Ok(Err(err)) => Err(Error::DocumentProcessingError {
+            reason: format!("Error al leer PDF {}: {}", path.display(), err),
+        }),
+        Err(_) => Err(Error::DocumentProcessingError {
+            reason: format!(
+                "Error crítico al leer PDF {} (posible PDF corrupto o no estándar)",
+                path.display()
+            ),
+        }),
+    }
 }
 
 fn extract_docx_text(path: &Path) -> Result<String> {
