@@ -13,8 +13,8 @@ tokio = { workspace = true }
 rayon = { workspace = true }
 async-trait = { workspace = true }
 
-# Audio processing
-symphonia = { version = "0.5", features = ["all"] }
+# Audio processing: incluir WAV/OGG/FLAC/etc. explícitamente (all ya lo hacía, pero aseguramos default codecs)
+symphonia = { version = "0.5", features = ["all", "wav"] }
 audiotags = "0.5"
 chromaprint = { version = "0.2", optional = true }
 

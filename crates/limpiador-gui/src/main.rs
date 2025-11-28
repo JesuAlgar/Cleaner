@@ -1295,15 +1295,16 @@ async fn find_similar_images(
 
     let threshold = request.threshold.unwrap_or(0.75);
 
-    // Contar archivos de imagen soportados
+    // Contar archivos de imagen soportados (estimación de procesados)
     const IMAGE_EXTENSIONS: &[&str] = &[
-        "jpg", "jpeg", "png", "gif", "bmp", "webp", "tiff", "tif", "avif", "heic",
-        "ico", "svg", "psd", "raw", "cr2", "nef", "arw", "dng", "orf", "rw2",
-        "jxl", "jp2", "jpx", "j2k",
+        "jpg", "jpeg", "png", "gif", "bmp", "webp", "tiff", "tif", "avif", "ico", "hdr", "pnm",
+        "dds", "tga",
     ];
-    let image_files = files.iter()
+    let image_files = files
+        .iter()
         .filter(|f| {
-            f.path.as_path()
+            f.path
+                .as_path()
                 .extension()
                 .and_then(|ext| ext.to_str())
                 .map(|ext| IMAGE_EXTENSIONS.contains(&ext.to_ascii_lowercase().as_str()))

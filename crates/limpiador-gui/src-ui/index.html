@@ -46,8 +46,8 @@
             top: 0;
             height: 100%;
             width: 0%;
-            background: linear-gradient(90deg, #00d9ff, #7c4dff);
-            transition: width 0.2s ease;
+            background: transparent; /* sin relleno */
+            transition: none;
         }
 
         .task-status__bar-fill.done {
@@ -74,10 +74,7 @@
         }
 
         .task-status__percent {
-            width: 48px;
-            text-align: right;
-            font-weight: 700;
-            color: #00d9ff;
+            display: none; /* ocultar porcentaje */
         }
 
         .task-metrics {
@@ -108,6 +105,8 @@
             padding: 20px;
             display: flex;
             flex-direction: column;
+            overflow-y: auto; /* Permitir scroll cuando haya muchos limpiadores */
+            min-height: 0;    /* Necesario para que flex permita hacer scroll */
         }
 
         .logo {
@@ -130,6 +129,8 @@
 
         .nav-menu {
             flex: 1;
+            overflow-y: auto; /* Scroll interno sin mover el resto de la UI */
+            min-height: 0;
         }
 
         .nav-item {
@@ -1380,8 +1381,9 @@
             const pct = document.getElementById('task-status-percent');
             if (!bar || !pct) return;
             taskMonitor.progress = Math.max(0, Math.min(100, percent));
-            bar.style.width = `${taskMonitor.progress}%`;
-            pct.textContent = `${Math.round(taskMonitor.progress)}%`;
+            // Sin relleno ni porcentaje visible: dejamos el ancho en 0 y no actualizamos texto
+            bar.style.width = '0%';
+            pct.textContent = '';
         }
 
         function startTask(label) {
@@ -3217,6 +3219,9 @@
                 const response = await invoke(command, {
                     request: { path, threshold }
                 });
+                // Liberar el indicador de carga inmediatamente tras recibir respuesta del backend
+                loading.classList.remove('active');
+                btn.disabled = false;
                 updateTaskProgress(60);
 
                 // Manejar tanto el formato nuevo (con stats) como el antiguo (array directo)
@@ -3229,11 +3234,19 @@
                     return;
                 }
 
-                renderMetrics('similar-metrics', [
-                    { value: groups.length.toLocaleString(), label: 'Grupos encontrados' },
-                    { value: typeLabel ?? 'N/A', label: 'Tipo' },
-                    { value: ((performance.now() - t0) / 1000).toFixed(2) + 's', label: 'Duración' },
-                ]);
+                if (statsSimilar) {
+                    renderMetrics('similar-metrics', [
+                        { value: groups.length.toLocaleString(), label: 'Grupos encontrados' },
+                        { value: statsSimilar.files_processed.toLocaleString(), label: 'Imágenes procesadas' },
+                        { value: statsSimilar.files_skipped.toLocaleString(), label: 'Omitidas/no soportadas' },
+                    ]);
+                } else {
+                    renderMetrics('similar-metrics', [
+                        { value: groups.length.toLocaleString(), label: 'Grupos encontrados' },
+                        { value: typeLabel ?? 'N/A', label: 'Tipo' },
+                        { value: ((performance.now() - t0) / 1000).toFixed(2) + 's', label: 'Duración' },
+                    ]);
+                }
 
                 if (!groups || groups.length === 0) {
                     resultsDiv.innerHTML = '<p style="color: #aaa; text-align: center;">No se encontraron archivos similares.</p>';
@@ -3266,9 +3279,6 @@
                 `;
                 showAlert('similar-alert', 'Error al buscar similares: ' + errorMessage, 'error');
                 finishTask(false, 'Similares falló');
-            } finally {
-                btn.disabled = false;
-                loading.classList.remove('active');
             }
         }
     </script>

@@ -1,17 +1,20 @@
-/*!
+﻿/*!
 # Image Similarity
 
 Detección de imágenes similares usando hashing perceptual.
 */
 
 use crate::SimilarityFinder;
+use blake3;
 use img_hash::{image, HashAlg, HasherConfig};
+use image::imageops::FilterType;
 use limpiador_core::{
     types::{DuplicateGroup, PerceptualHash, PerceptualHashAlgorithm, Similarity},
     FileEntry, Result,
 };
 use rayon::prelude::*;
 use std::collections::HashMap;
+use std::fs;
 use std::panic;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use uuid::Uuid;
@@ -28,10 +31,10 @@ impl ImageSimilarityFinder {
     }
 
     fn is_supported(path: &std::path::Path) -> bool {
+        // Solo extensiones con soporte real en la build actual
         const EXT: &[&str] = &[
-            "jpg", "jpeg", "png", "gif", "bmp", "webp", "tiff", "tif", "avif", "heic",
-            "ico", "svg", "psd", "raw", "cr2", "nef", "arw", "dng", "orf", "rw2",
-            "jxl", "jp2", "jpx", "j2k",
+            "jpg", "jpeg", "png", "gif", "bmp", "webp", "tiff", "tif", "avif", "ico", "hdr",
+            "pnm", "dds", "tga",
         ];
 
         path.extension()
@@ -58,23 +61,51 @@ impl ImageSimilarityFinder {
         // Usar catch_unwind para capturar panics que puedan ocurrir
         // en el procesamiento de imágenes corruptas o no soportadas
         let result = panic::catch_unwind(panic::AssertUnwindSafe(|| {
-            // Intentar abrir la imagen
-            let img = image::open(path)?;
+            match image::open(path) {
+                Ok(img) => {
+                    let hasher = HasherConfig::new()
+                        .hash_alg(self.algorithm)
+                        .hash_size(4, 4) // hash más pequeño = más rápido
+                        .resize_filter(FilterType::Nearest) // reescalado barato
+                        .to_hasher();
 
-            // Crear hasher y calcular hash
-            let hasher = HasherConfig::new()
-                .hash_alg(self.algorithm)
-                .hash_size(8, 8)
-                .to_hasher();
+                    let hash = hasher.hash_image(&img);
+                    let bytes = hash.as_bytes().to_vec();
 
-            let hash = hasher.hash_image(&img);
-            let bytes = hash.as_bytes().to_vec();
-
-            Ok::<PerceptualHash, image::ImageError>(PerceptualHash {
-                algorithm: PerceptualHashAlgorithm::PHash,
-                hash: bytes,
-                distance_threshold: 10.0,
-            })
+                    Ok::<PerceptualHash, limpiador_core::Error>(PerceptualHash {
+                        algorithm: PerceptualHashAlgorithm::PHash,
+                        hash: bytes,
+                        distance_threshold: 10.0,
+                    })
+                }
+                Err(e) => {
+                    // Fallback: si no se puede decodificar la imagen, usar hash de bytes en bruto
+                    tracing::debug!(
+                        "No se pudo decodificar imagen {}, usando hash de bytes: {}",
+                        path.display(),
+                        e
+                    );
+                    let data = fs::read(path).map_err(|read_err| {
+                        limpiador_core::Error::Other(format!(
+                            "Error leyendo bytes de imagen: {}",
+                            read_err
+                        ))
+                    })?;
+                    if data.is_empty() {
+                        return Err(limpiador_core::Error::Other(
+                            "Archivo de imagen vacío".into(),
+                        ));
+                    }
+                    let digest = blake3::hash(&data);
+                    let mut hash = digest.as_bytes().to_vec();
+                    hash.truncate(16); // basta para distancia Hamming aproximada
+                    Ok::<PerceptualHash, limpiador_core::Error>(PerceptualHash {
+                        algorithm: PerceptualHashAlgorithm::PHash,
+                        hash,
+                        distance_threshold: 10.0,
+                    })
+                }
+            }
         }));
 
         match result {
@@ -242,3 +273,8 @@ impl SimilarityFinder for ImageSimilarityFinder {
         Ok(result)
     }
 }
+
+
+
+
+

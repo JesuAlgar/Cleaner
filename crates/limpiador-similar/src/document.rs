@@ -1,4 +1,4 @@
-/*!
+﻿/*!
 # Document Similarity
 
 Detector profesional de documentos similares basado en técnicas mixtas
@@ -685,19 +685,18 @@ fn extract_html_text(path: &Path) -> Result<String> {
 }
 
 fn extract_pdf_text(path: &Path) -> Result<String> {
-    // pdf-extract puede hacer panic en PDFs corruptos; lo encapsulamos
+    // PDF extraction with panic guard
     let result = std::panic::catch_unwind(|| pdf_extract::extract_text(path));
     match result {
         Ok(Ok(text)) => Ok(text),
-        Ok(Err(err)) => Err(Error::DocumentProcessingError {
-            reason: format!("Error al leer PDF {}: {}", path.display(), err),
-        }),
-        Err(_) => Err(Error::DocumentProcessingError {
-            reason: format!(
-                "Error crítico al leer PDF {} (posible PDF corrupto o no estándar)",
-                path.display()
-            ),
-        }),
+        Ok(Err(e)) => {
+            tracing::warn!("No se pudo extraer texto de PDF {}: {}", path.display(), e);
+            Ok(String::new())
+        }
+        Err(_) => {
+            tracing::warn!("Panic extrayendo texto de PDF {}, se continua sin contenido", path.display());
+            Ok(String::new())
+        }
     }
 }
 
@@ -769,9 +768,9 @@ fn extract_rtf_text(path: &Path) -> Result<String> {
             }
             _ => {
                 if control {
-                    // Manejo básico de secuencias \uN?
+                    // Manejo basico de secuencias \\uXXXX
                     if ch == 'u' {
-                        unicode_skip = 5; // \u1234?
+                        unicode_skip = 5; // \\uXXXX
                     }
                     control = false;
                 } else {
@@ -877,3 +876,9 @@ mod tests {
         Ok(())
     }
 }
+
+
+
+
+
+

@@ -64,7 +64,8 @@ bincode = "1.3"
 toml = "0.8"
 
 # Image processing
-image = { version = "0.25", features = ["png", "jpeg", "webp"] }
+# Habilitamos todos los formatos que usamos en el detector (gif, bmp, tiff, avif, heif)
+image = { version = "0.25", features = ["png", "jpeg", "webp", "gif", "bmp", "tiff", "avif", "ico", "hdr", "pnm", "dds", "tga"] }
 img_hash = "3.2"
 
 # CLI

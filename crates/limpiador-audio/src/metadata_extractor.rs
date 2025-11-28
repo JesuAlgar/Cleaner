@@ -129,6 +129,8 @@ impl MetadataExtractor {
         &self,
         path: &Path,
     ) -> Result<(Option<String>, Option<String>, Option<String>)> {
+        // audiotags solo soporta ciertos contenedores (mp3/flac/m4a/etc.). Para OGG/WAV sin tags,
+        // devolvemos None sin warning ruidoso.
         match Tag::new().read_from_path(path) {
             Ok(tag) => {
                 let title = tag.title().map(|s| s.to_string());
@@ -143,8 +145,8 @@ impl MetadataExtractor {
                 Ok((title, artist, album))
             }
             Err(e) => {
-                warn!("Failed to read tags from {}: {}", path.display(), e);
-                // Return None for all tags if extraction fails
+                // Silenciar formatos sin tags (ogg/wav, etc.) a nivel debug
+                debug!("No tags for {}: {}", path.display(), e);
                 Ok((None, None, None))
             }
         }

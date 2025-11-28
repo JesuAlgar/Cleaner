@@ -14,6 +14,7 @@ use limpiador_core::{
 use rayon::prelude::*;
 use std::collections::HashMap;
 use std::fs;
+use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use walkdir::WalkDir;
@@ -173,7 +174,11 @@ impl Scanner {
         let metadata = match fs::metadata(path) {
             Ok(m) => m,
             Err(e) => {
-                tracing::warn!("Failed to get metadata for {:?}: {}", path, e);
+                if e.kind() == ErrorKind::NotFound {
+                    tracing::debug!("Skipping missing path {:?}: {}", path, e);
+                } else {
+                    tracing::warn!("Failed to get metadata for {:?}: {}", path, e);
+                }
                 return Err(Error::Io { source: e });
             }
         };
